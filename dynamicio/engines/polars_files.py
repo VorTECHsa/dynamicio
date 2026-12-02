@@ -197,11 +197,11 @@ class PolarsFiles:
         A JSON object with orient index or columns becomes records, with its keys in the column ``index_column``. A key is a string, so the engine casts
         the keys to a numeric dtype of the model, as ``pandas.read_json`` converts the keys of the index. A file without records, as ``DataFrame.to_json``
         writes a frame without rows, is a frame without rows that has the columns of the model. The engine decompresses each file with the
-        ``compression`` option or the suffix of the file, as ``DataFrame.to_json`` compresses it.
+        ``compression`` option or the suffix of the file, as ``DataFrame.to_json`` compresses it. An object under an S3 prefix uses the option only.
         """
         data = source.getvalue() if isinstance(source, std_io.BytesIO) else Path(source).read_bytes()
         # polars decompresses gzip only, and `DataFrame.to_json` also writes bz2, xz and zip
-        name = cls.target_of(io, options) if isinstance(source, std_io.BytesIO) else str(source)
+        name = cls.source_name(source, io, options)
         data = JsonIndex.decompressed(data, name, options.get("compression", "infer"))
         dtypes = DtypeMap.of_model(io._model)  # pylint: disable=protected-access
         if data.strip() in (b"", b"[]", b"{}"):
@@ -252,6 +252,14 @@ class PolarsFiles:
         buffer = std_io.BytesIO()
         pq.write_table(table, buffer, **PolarsParquet.parquet_arguments(options))
         cls.upload(buffer, section.bucket, target)
+
+    @classmethod
+    def source_name(cls, source: Source, io: "DynamicDataIO", options: MutableMapping[str, Any]) -> str:
+        """The path or the S3 key of a file that a reader gets, for the compression of its suffix. An object under an S3 prefix comes without its key,
+        so it has no name, and it decompresses with the ``compression`` option only."""
+        if not isinstance(source, std_io.BytesIO):
+            return str(source)
+        return cls.target_of(io, options) if Engine.source_of(io) == "s3_file" else ""
 
     @classmethod
     def target_of(cls, io: "DynamicDataIO", options: MutableMapping[str, Any]) -> str:

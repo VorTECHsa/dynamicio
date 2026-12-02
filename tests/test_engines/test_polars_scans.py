@@ -532,6 +532,26 @@ class Sessions:
         return credentials
 
 
+class TestPrefixReadOfJson:
+    """A JSON object under an S3 prefix comes to the reader without its key, so it reads plain or with the ``compression`` option."""
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize("compression", [None, "bz2"])
+    def test_the_json_objects_of_a_prefix_read_as_one_frame(self, moto_s3_bucket, tmp_path, compression):
+        # Given
+        for name, rows in (("1", {"a": [1, 2], "b": ["x", None]}), ("2", {"a": [3], "b": ["z"]})):
+            pd.DataFrame(rows).to_json(tmp_path / f"{name}.json", orient="records", compression=compression)
+            moto_s3_bucket.put_object(Bucket=constants.MOCK_BUCKET, Key=f"data/{name}.json", Body=(tmp_path / f"{name}.json").read_bytes())
+        options = {"orient": "records", **({"compression": compression} if compression else {})}
+        config = Files.config(tmp_path, "json", options, "s3_path_prefix", bucket=constants.MOCK_BUCKET, path_prefix="data/")
+
+        # When
+        result = Files.polars(config, Pair).read()
+
+        # Then
+        assert result.to_dicts() == [{"a": 1, "b": "x"}, {"a": 2, "b": None}, {"a": 3, "b": "z"}]
+
+
 class TestS3Credentials:
     @pytest.mark.unit
     def test_the_credentials_of_the_boto3_session_reach_polars(self, monkeypatch):
