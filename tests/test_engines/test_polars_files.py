@@ -183,6 +183,26 @@ class TestRoundTrip:
         assert result.equals(Files.frame())
 
     @pytest.mark.unit
+    @pytest.mark.parametrize("lines", [False, True], ids=["records", "lines"])
+    @pytest.mark.parametrize(
+        "name, compression",
+        [("data.json.bz2", None), ("data.json.xz", None), ("data.json.zip", None), ("data.json", "bz2"), ("data.json", "xz")],
+        ids=["bz2", "xz", "zip", "bz2-option", "xz-option"],
+    )
+    def test_the_polars_engine_reads_compressed_records_of_the_pandas_engine(self, tmp_path, lines, name, compression):
+        # Given
+        options = {"orient": "records", "lines": lines, **({"compression": compression} if compression else {})}
+        config = Files.config(tmp_path, "json", options, file_path=str(tmp_path / name))
+        Files.write_with_pandas(config)
+
+        # When
+        result = Files.polars(config).read()
+
+        # Then
+        assert (tmp_path / name).read_bytes()[:1] not in (b"[", b"{")
+        assert result.equals(Files.frame())
+
+    @pytest.mark.unit
     @pytest.mark.parametrize("file_type, options", Files.CASES)
     def test_a_frame_without_rows_reads_back_without_rows(self, tmp_path, file_type, options):
         # Given

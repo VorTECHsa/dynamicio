@@ -15,7 +15,7 @@ import base64
 import os
 import stat
 import tempfile
-from typing import TYPE_CHECKING, Any, Dict, List, MutableMapping, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, MutableMapping, Optional, Tuple
 
 import polars as pl
 import pyarrow as pa
@@ -43,6 +43,9 @@ class PolarsSinks:
     STAGE_COMPRESSION = "lz4"
     # The write options that `write_once` passes to `sink_parquet`
     ONE_PASS_OPTIONS = {"compression", "row_group_size", "coerce_timestamps", "allow_truncated_timestamps", "use_deprecated_int96_timestamps"}
+    # The `compression` names of `write()` (case-insensitive in pyarrow) that `sink_parquet` writes with the same codec. Other values, for example
+    # `lz4` or a codec for each column, go to the staged rewrite, which writes with pyarrow
+    ONE_PASS_CODECS = {None: "uncompressed", "none": "uncompressed", "uncompressed": "uncompressed", "snappy": "snappy", "gzip": "gzip", "brotli": "brotli", "zstd": "zstd"}
     STAGE_PREFIX = ".dynamicio-sink-"
 
     @classmethod
@@ -126,30 +129,49 @@ class PolarsSinks:
         schema = lazy.collect_schema()
         categorical = [column for column, dtype in schema.items() if dtype == pl.Categorical]
         # The nulls of an integer or a boolean column give its pandas dtype, and a column of nulls only has the `null` type if its pandas dtype is `object`
-        nullable = list(schema.names())
+        nullable = schema.names()
         # Each aggregate has its own alias, so a column of the model cannot have the name of another aggregate
         categories = [pl.col(column).drop_nulls().n_unique().alias(f"categories_{number}") for number, column in enumerate(categorical)]
         counts = [pl.len().alias("rows"), *[pl.col(column).null_count().alias(f"nulls_{number}") for number, column in enumerate(nullable)]]
+        height, category_counts, nulls = cls.counted(engine, io, lazy, parts=parts, categories=categories, counts=counts)
+        return PolarsParquet.arrow_schema(io, schema, height, dict(zip(categorical, category_counts)), options, null_counts=dict(zip(nullable, nulls))), height
+
+    @classmethod
+    def counted(
+        cls, engine: "PolarsEngine", io: "DynamicDataIO", lazy: pl.LazyFrame, *, parts: List[pl.LazyFrame], categories: List[pl.Expr], counts: List[pl.Expr]
+    ) -> Tuple[int, Tuple[Any, ...], List[int]]:
+        """Collect the validations, the metrics, the ``categories`` and the ``counts`` (the rows, then the nulls of each column).
+
+        Returns the number of rows, the categories of each ``Categorical`` column and the null count of each column. The parts of a frame count one after the other.
+        """
         if len(parts) == 1:
             height, *aggregates = cls.collect(engine, io, lazy, [lazy.select(*counts[:1], *categories, *counts[1:])])[0].row(0)
-            category_counts, nulls = aggregates[: len(categorical)], aggregates[len(categorical) :]
-        else:
-            collected = cls.collect(engine, io, lazy, [lazy.select(*categories)] if categories else [])
-            category_counts = collected[0].row(0) if categories else ()
-            with PolarsChecks.failed_casts(io, "sink"):
-                rows = [part.select(*counts).collect().row(0) for part in parts]
-            height, nulls = sum(row[0] for row in rows), [sum(row[number] for row in rows) for number in range(1, len(nullable) + 1)]
-        return PolarsParquet.arrow_schema(io, schema, height, dict(zip(categorical, category_counts)), options, null_counts=dict(zip(nullable, nulls))), height
+            return height, tuple(aggregates[: len(categories)]), aggregates[len(categories) :]
+        collected = cls.collect(engine, io, lazy, [lazy.select(*categories)] if categories else [])
+        with PolarsChecks.failed_casts(io, "sink"):
+            rows = [part.select(*counts).collect().row(0) for part in parts]
+        return sum(row[0] for row in rows), collected[0].row(0) if categories else (), [sum(row[number] for row in rows) for number in range(1, len(counts))]
 
     @classmethod
     def one_pass(cls, schema: pa.Schema, height: int, options: MutableMapping[str, Any]) -> bool:
         """Whether polars can write the final file itself: the file has rows, its arrow types and the write options are all ones that ``sink_parquet`` writes as ``write()`` does.
 
-        A frame without rows gives no row group in polars, and one row group without rows in ``write()``."""
+        A frame without rows gives no row group in polars, and one row group without rows in ``write()``. With ``coerce_timestamps`` and without
+        ``allow_truncated_timestamps``, ``write()`` raises ``ArrowInvalid`` for a timestamp that loses digits, so only the staged rewrite, which
+        writes with pyarrow, gives the same result."""
         arguments = PolarsParquet.parquet_arguments(options)
         plain = all(not (pa.types.is_null(field.type) or pa.types.is_dictionary(field.type)) for field in schema)
-        coerced = arguments.get("coerce_timestamps") in (None, "ms", "us") and not arguments.get("use_deprecated_int96_timestamps")
-        return bool(height) and plain and coerced and set(arguments) <= cls.ONE_PASS_OPTIONS
+        unit = arguments.get("coerce_timestamps")
+        coerced = (unit is None or (unit in ("ms", "us") and bool(arguments.get("allow_truncated_timestamps")))) and not arguments.get("use_deprecated_int96_timestamps")
+        return bool(height) and plain and coerced and cls.codec(arguments) is not None and set(arguments) <= cls.ONE_PASS_OPTIONS
+
+    @classmethod
+    def codec(cls, arguments: Mapping[str, Any]) -> Optional[str]:
+        """The ``sink_parquet`` name of the ``compression`` of ``write()`` (``snappy`` if the resource sets none), or None if polars cannot write it as pyarrow does."""
+        compression = arguments.get("compression", "snappy")
+        if compression is not None and not isinstance(compression, str):
+            return None
+        return cls.ONE_PASS_CODECS.get(compression.lower() if compression is not None else None)
 
     @classmethod
     def write_once(cls, lazy: pl.LazyFrame, final: str, schema: pa.Schema, options: MutableMapping[str, Any]) -> None:
@@ -157,16 +179,20 @@ class PolarsSinks:
 
         Polars writes the arrow type ``large_string`` for a string column. The key value ``ARROW:schema`` gives a reader the arrow types of ``schema``
         (``string``), and the pages of the 2 types are the same.
+
+        Without a ``row_group_size`` option, the row groups have the default size of polars. polars holds a whole row group in memory, and a 20M-row
+        sink of an integer and a string column peaked at 2.41 GB with the 1Mi-row groups of ``write()``, against 0.94 GB with the default of polars.
         """
         arguments = PolarsParquet.parquet_arguments(options)
-        rows = min(arguments.get("row_group_size") or cls.ROW_GROUP_ROWS, cls.MAX_ROW_GROUP_ROWS)
+        size = arguments.get("row_group_size")
+        rows = {"row_group_size": min(size, cls.MAX_ROW_GROUP_ROWS)} if size else {}
         metadata = {key.decode(): value.decode() for key, value in (schema.metadata or {}).items()}
         metadata["ARROW:schema"] = base64.b64encode(schema.serialize().to_pybytes()).decode()
         unit = arguments.get("coerce_timestamps")
         if unit:
-            # ``write()`` coerces each timestamp to `unit`, and drops the finer digits
+            # `one_pass` takes a unit only with `allow_truncated_timestamps`, so `write()` also drops the finer digits
             lazy = lazy.with_columns(pl.col(pl.Datetime).dt.cast_time_unit(unit))
-        lazy.sink_parquet(final, compression=arguments.get("compression", "snappy"), row_group_size=rows, metadata=metadata)
+        lazy.sink_parquet(final, compression=cls.codec(arguments), metadata=metadata, **rows)
 
     @classmethod
     def stage(cls, lazy: pl.LazyFrame, staged: str) -> None:

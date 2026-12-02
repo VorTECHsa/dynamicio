@@ -47,7 +47,7 @@ class JsonIndex:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 return archive.read(archive.namelist()[0])
         if method not in cls.DECOMPRESSORS:
-            raise ValueError(f"a JSON file of orient index or columns reads with the compression gzip, bz2, xz or zip, and {path} has the compression {method!r}")
+            raise ValueError(f"a JSON file reads with the compression gzip, bz2, xz or zip, and {path} has the compression {method!r}")
         return cls.DECOMPRESSORS[method](data)
 
     @classmethod

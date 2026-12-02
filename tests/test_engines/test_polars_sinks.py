@@ -15,6 +15,7 @@ from dynamicio.schema import Field, Metric
 from tests import constants
 
 pl = pytest.importorskip("polars")
+pa = pytest.importorskip("pyarrow")
 pq = pytest.importorskip("pyarrow.parquet")
 DataModel = pytest.importorskip("dynamicio.schema.polars").DataModel
 PolarsSinks = pytest.importorskip("dynamicio.engines.polars_sinks").PolarsSinks
@@ -293,7 +294,6 @@ class TestSinkWritesInOnePass:
         assert str(pq.read_schema(sunk).field("b").type) == "string"
         assert pq.read_table(sunk).equals(pq.read_table(written))
 
-
     @pytest.mark.unit
     def test_parts_count_their_rows_and_nulls_one_after_another_for_the_file_metadata(self, tmp_path):
         # Given
@@ -314,6 +314,69 @@ class TestSinkWritesInOnePass:
         assert sunk.num_rows == 5
         assert pq.read_schema(tmp_path / "data.parquet").equals(pq.read_schema(whole / "data.parquet"), check_metadata=True)
         assert len(counted) == 1
+
+
+class TestSinkWriteOptions:
+    """A write option of ``write()`` gives ``sink()`` the same file or the same error, on the one-pass path and on the staged rewrite."""
+
+    @staticmethod
+    def codecs(path: Path) -> List[str]:
+        return sorted({compression for group in Sinks.footer(path)[2] for _, compression in group})
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize("compression", [None, "NONE", "none", "SNAPPY", "ZSTD", "gzip", {"a": "zstd", "b": "snappy"}])
+    def test_a_compression_of_write_gives_the_codecs_of_write(self, tmp_path, compression):
+        # Given
+        frame = pl.DataFrame({"a": [1, 2, 3], "b": ["x", None, "z"]})
+
+        # When
+        written, sunk = Sinks.write_and_sink(tmp_path, "parquet", {"compression": compression}, frame, Pair)
+
+        # Then
+        assert self.codecs(sunk) == self.codecs(written)
+        assert pq.read_table(sunk).equals(pq.read_table(written))
+
+    @pytest.mark.unit
+    def test_a_coerced_timestamp_that_loses_digits_raises_as_on_write(self, tmp_path):
+        # Given
+        class Stamped(DataModel, dataset="stamped"):
+            at: Annotated[pl.Datetime, "ns", None]
+
+        frame = pl.DataFrame({"at": pl.Series([1_000_000_001], dtype=pl.Datetime("ns"))})
+        options = {"coerce_timestamps": "ms"}
+
+        # When / Then
+        with pytest.raises(pa.ArrowInvalid):
+            Files.polars(Files.config(tmp_path, "parquet", options, file_path=str(tmp_path / "written.parquet")), Stamped).write(frame)
+        with pytest.raises(pa.ArrowInvalid):
+            Files.polars(Files.config(tmp_path, "parquet", options, file_path=str(tmp_path / "sunk.parquet")), Stamped).sink(frame.lazy())
+        assert not (tmp_path / "sunk.parquet").exists()
+
+    @pytest.mark.unit
+    def test_a_coerced_timestamp_with_allow_truncated_timestamps_has_the_values_of_write(self, tmp_path):
+        # Given
+        class Stamped(DataModel, dataset="stamped"):
+            at: Annotated[pl.Datetime, "ns", None]
+
+        frame = pl.DataFrame({"at": pl.Series([1_000_000_001, 2_000_500_000], dtype=pl.Datetime("ns"))})
+
+        # When
+        written, sunk = Sinks.write_and_sink(tmp_path, "parquet", {"coerce_timestamps": "ms", "allow_truncated_timestamps": True}, frame, Stamped)
+
+        # Then
+        assert pq.read_table(sunk).equals(pq.read_table(written))
+
+    @pytest.mark.unit
+    def test_the_one_pass_sink_without_a_row_group_size_does_not_pass_one(self, tmp_path):
+        # Given
+        frame = pl.LazyFrame({"a": [1, 2, 3], "b": ["x", None, "z"]})
+
+        # When
+        with patch.object(pl.LazyFrame, "sink_parquet", autospec=True, side_effect=pl.LazyFrame.sink_parquet) as sink:
+            Files.polars(Files.config(tmp_path, "parquet"), Pair).sink(frame)
+
+        # Then
+        assert "row_group_size" not in sink.call_args.kwargs
 
 
 class TestSinkValidationsAndMetrics:

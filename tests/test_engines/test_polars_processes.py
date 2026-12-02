@@ -209,6 +209,21 @@ class TestFork:
         assert EngineSetting._lock is not lock  # pylint: disable=protected-access
 
     @pytest.mark.unit
+    @pytest.mark.parametrize("method", ["validate_from_schema", "log_metrics_from_schema"])
+    def test_a_fork_refuses_the_checks_of_the_schema_on_the_polars_engine(self, monkeypatch, tmp_path, method):
+        # Given an IO object of the parent process. The fork hook replaces the lock of the class, so monkeypatch gives the old lock back after the test
+        monkeypatch.setattr(EngineSetting, "_lock", EngineSetting._lock)  # pylint: disable=protected-access
+        files = pytest.importorskip("tests.test_engines.test_polars_files")
+        io = files.Files.polars(files.Files.config(tmp_path, "parquet"), files.Pair)
+
+        # When
+        EngineSetting.after_fork_in_child()
+
+        # Then
+        with pytest.raises(EngineConfigurationError, match="fork"):
+            getattr(io, method)(pl.DataFrame({"a": [1], "b": ["x"]}))
+
+    @pytest.mark.unit
     def test_reset_clears_the_mark_of_a_fork(self):
         # Given
         EngineSetting.reset("polars")

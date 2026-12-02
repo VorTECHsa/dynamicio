@@ -3,7 +3,9 @@
 # pylint: disable=no-member, no-self-argument, unused-argument, broad-exception-raised
 
 import enum
+import os
 import posixpath
+import sys
 import warnings
 from typing import Mapping, Optional, Union
 
@@ -118,9 +120,23 @@ class IOEnvironment(BaseModel):
         No mixin has a reader or a writer for ``s3``, so a resource of that type raised ``MissingMixinError``. dynamicio 13 removes the alias.
         """
         if value in ("s3", DataBackendType.s3):
-            warnings.warn('The resource type "s3" is deprecated: use "s3_file". dynamicio 13 removes "s3".', FutureWarning, stacklevel=2)
+            warnings.warn('The resource type "s3" is deprecated: use "s3_file". dynamicio 13 removes "s3".', FutureWarning, stacklevel=IOEnvironment._caller_stacklevel())
             return DataBackendType.s3_file
         return value
+
+    @staticmethod
+    def _caller_stacklevel() -> int:
+        """The ``stacklevel`` of a warning of a validator that points to the first frame outside pydantic and dynamicio: the code that loads the config.
+
+        The validator runs at a stack depth that depends on pydantic, so a fixed ``stacklevel`` points into pydantic, where a ``filterwarnings`` rule
+        on the module of the caller does not match. ``skip_file_prefixes`` does this from Python 3.12, and dynamicio supports 3.11.
+        """
+        prefixes = tuple(os.path.dirname(module.__file__) + os.sep for module in (pydantic, sys.modules["dynamicio"]))
+        # Level 1 of `warnings.warn` is the validator, the caller of this method
+        frame, level = sys._getframe(1), 1  # pylint: disable=protected-access
+        while frame is not None and frame.f_code.co_filename.startswith(prefixes):
+            frame, level = frame.f_back, level + 1
+        return level
 
     if pydantic.VERSION.startswith("1."):
         # Pydantic 2 always treats underscore attributes as private and warns about this removed key.

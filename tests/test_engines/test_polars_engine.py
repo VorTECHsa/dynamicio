@@ -688,6 +688,30 @@ class TestCheckRegistered:
         assert io.schema_metrics
 
 
+class TestCheckRegisteredWithTheFlagsOff:
+    """An IO object with the flags off still checks the registry before ``validate_from_schema`` or ``log_metrics_from_schema`` runs a check."""
+
+    @pytest.mark.unit
+    def test_validate_from_schema_without_a_polars_validator_raises_engine_resource_error(self, polars_io, tmp_path, monkeypatch):
+        # Given
+        io = polars_io(tmp_path)
+        monkeypatch.delitem(pytest.importorskip("dynamicio.schema.polars_validations").PolarsValidations.ALL, "has_unique_values")
+
+        # When / Then
+        with pytest.raises(EngineResourceError, match="no validation 'has_unique_values'"):
+            io.validate_from_schema(io._apply_schema(pl.DataFrame({"order_id": [1], "price": [1.0], "status": ["open"]})))  # pylint: disable=protected-access
+
+    @pytest.mark.unit
+    def test_log_metrics_from_schema_without_a_polars_metric_raises_engine_resource_error(self, polars_io, tmp_path, monkeypatch):
+        # Given
+        io = polars_io(tmp_path)
+        monkeypatch.delitem(pytest.importorskip("dynamicio.schema.polars_metrics").PolarsMetrics.ALL, "Min")
+
+        # When / Then
+        with pytest.raises(EngineResourceError, match="no metric 'Min'"):
+            io.log_metrics_from_schema(io._apply_schema(pl.DataFrame({"order_id": [1], "price": [1.0], "status": ["open"]})))  # pylint: disable=protected-access
+
+
 class TestLogMetrics:
     @pytest.mark.unit
     def test_the_metrics_are_the_lines_of_the_pandas_engine(self, polars_io, tmp_path):

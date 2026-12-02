@@ -135,6 +135,7 @@ class TestS3TypeAlias:
         assert isinstance(config, S3DataEnvironment)
         assert config.s3.bucket == "b"
         assert len([warning for warning in caught if issubclass(warning.category, FutureWarning)]) == 1
+        assert {warning.filename for warning in caught if issubclass(warning.category, FutureWarning)} == {__file__}
 
     @pytest.mark.unit
     def test_an_s3_file_resource_loads_without_a_deprecation_warning(self, tmp_path, recwarn):

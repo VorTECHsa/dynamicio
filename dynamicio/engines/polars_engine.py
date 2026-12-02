@@ -60,10 +60,13 @@ class PolarsEngine(Engine):
             PolarsKafka.check(io)
         else:
             PolarsFiles.check(io)
-        self._check_registered(io)
+        self._check_registered(io, validations=io.apply_schema_validations, metrics=io.log_schema_metrics)
 
-    def _check_registered(self, io: "DynamicDataIO") -> None:
-        """Refuse a validation or a metric to apply that has no polars implementation, before a read loads the data.
+    def _check_registered(self, io: "DynamicDataIO", *, validations: bool, metrics: bool) -> None:
+        """Refuse a validation (if ``validations``) or a metric (if ``metrics``) of the model that has no polars implementation.
+
+        The IO object checks the ones of its flags when it is built, before a read loads the data. ``validate`` and ``log_metrics`` check theirs
+        again, because ``validate_from_schema`` and ``log_metrics_from_schema`` run them whatever the flags are.
 
         The pandas engine reads the live registries of ``@validator`` and ``Metric``. A consumer validator or metric needs a polars
         counterpart: ``PolarsValidations.validator`` or ``PolarsMetrics.metric``.
@@ -72,10 +75,10 @@ class PolarsEngine(Engine):
             EngineResourceError: A validation or a metric of the model has no polars implementation.
         """
         missing = []
-        if io.apply_schema_validations:
+        if validations:
             names = {validation.name for validations in io.schema_validations.values() for validation in validations if validation.apply and "pandera_check" not in validation.options}
             missing += [f"validation {name!r} (register it with PolarsValidations.validator)" for name in sorted(names - set(self.registry.validators))]
-        if io.log_schema_metrics:
+        if metrics:
             names = {getattr(metric, "value", metric) for metrics in io.schema_metrics.values() for metric in metrics}
             missing += [f"metric {name!r} (register it with PolarsMetrics.metric)" for name in sorted(names - set(self.registry.metrics))]
         if missing:
@@ -299,6 +302,7 @@ class PolarsEngine(Engine):
         """The ``(validation name, PolarsValidations.Pending)`` of each column validation to apply, then of each dataframe-level Pandera check."""
         from dynamicio.schema.polars_validations import PolarsValidations  # pylint: disable=import-outside-toplevel
 
+        self._check_registered(io, validations=True, metrics=False)
         pending: List[Tuple[str, Any]] = []
         for column, column_validations in io.schema_validations.items():
             for validation in column_validations:
@@ -322,6 +326,7 @@ class PolarsEngine(Engine):
 
     def metrics_query(self, io: "DynamicDataIO", lazy: Any) -> Optional[Tuple[List[Tuple[str, str]], Any]]:
         """The ``(column, metric)`` pairs of the schema and the one ``select`` that computes them, or None if the schema has no metrics."""
+        self._check_registered(io, validations=False, metrics=True)
         wanted = [(column, getattr(metric, "value", metric)) for column, column_metrics in io.schema_metrics.items() for metric in column_metrics]
         if not wanted:
             return None

@@ -97,7 +97,13 @@ class EngineSetting:
 
     @classmethod
     def current(cls) -> Engine:
-        """The engine of the process, without a freeze: for checks before the first read or write."""
+        """The engine of the process, without a freeze: for checks before the first read or write.
+
+        Raises:
+            EngineConfigurationError: If the engine is polars and the process is a fork of a process that imported polars. A polars query in the fork
+                can wait for ever on the thread pool of the parent.
+        """
+        cls._refuse_a_polars_fork(cls._name)
         return cls.instance(cls._name)
 
     @classmethod
@@ -118,7 +124,6 @@ class EngineSetting:
             EngineConfigurationError: If the engine is polars and the process is a fork of a process that imported polars.
         """
         with cls._lock:
-            cls._refuse_a_polars_fork(cls._name)
             engine = cls.current()
             if model is not None:
                 engine.check_model(model)
