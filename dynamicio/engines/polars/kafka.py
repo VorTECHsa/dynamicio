@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from dynamicio.engines.polars_files import PolarsFiles
+from dynamicio.engines.polars.files import PolarsFiles
 from dynamicio.errors import EngineResourceError
 
 if TYPE_CHECKING:  # pragma: no cover

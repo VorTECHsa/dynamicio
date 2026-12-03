@@ -18,7 +18,7 @@ from dynamicio.schema import Field
 pl = pytest.importorskip("polars")
 DataModel = pytest.importorskip("dynamicio.schema.polars").DataModel
 polars_files = pytest.importorskip("tests.test_engines.test_polars_files")
-PolarsPostgres = pytest.importorskip("dynamicio.engines.polars_postgres").PolarsPostgres
+PolarsPostgres = pytest.importorskip("dynamicio.engines.polars.postgres").PolarsPostgres
 FilesIO = polars_files.FilesIO
 
 pytestmark = [pytest.mark.integration, pytest.mark.floci]

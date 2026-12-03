@@ -23,9 +23,9 @@ from botocore.exceptions import ClientError
 from pandas._libs.parsers import STR_NA_VALUES  # pylint: disable=no-name-in-module
 
 from dynamicio.engines.engine import Engine
-from dynamicio.engines.polars_options import PolarsOptions
-from dynamicio.engines.polars_parquet import PolarsParquet
-from dynamicio.engines.polars_s3 import PolarsS3
+from dynamicio.engines.polars.options import PolarsOptions
+from dynamicio.engines.polars.parquet import PolarsParquet
+from dynamicio.engines.polars.s3 import PolarsS3
 from dynamicio.errors import EngineResourceError
 from dynamicio.formats.json.index import JsonIndex
 from dynamicio.mixins import utils, with_s3

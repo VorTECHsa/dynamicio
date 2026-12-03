@@ -18,7 +18,7 @@ pl = pytest.importorskip("polars")
 pa = pytest.importorskip("pyarrow")
 pq = pytest.importorskip("pyarrow.parquet")
 DataModel = pytest.importorskip("dynamicio.schema.polars").DataModel
-PolarsSinks = pytest.importorskip("dynamicio.engines.polars_sinks").PolarsSinks
+PolarsSinks = pytest.importorskip("dynamicio.engines.polars.sinks").PolarsSinks
 polars_files = pytest.importorskip("tests.test_engines.test_polars_files")
 Files, FilesIO, Mixed, Pair = polars_files.Files, polars_files.FilesIO, polars_files.Mixed, polars_files.Pair
 
@@ -258,7 +258,7 @@ class TestSinkRewriteMemory:
         config = Files.config(tmp_path, "parquet")
 
         # When
-        with patch("dynamicio.engines.polars_sinks.pq.ParquetFile", wraps=pq.ParquetFile) as parquet_file:
+        with patch("dynamicio.engines.polars.sinks.pq.ParquetFile", wraps=pq.ParquetFile) as parquet_file:
             Files.polars(config).sink(Files.frame().lazy())
 
         # Then
@@ -269,7 +269,7 @@ class TestSinkWritesInOnePass:
     @staticmethod
     def sink_and_count_rewrites(tmp_path: Path, frame: Any) -> int:
         config = Files.config(tmp_path, "parquet")
-        with patch("dynamicio.engines.polars_sinks.PolarsSinks.rewrite", wraps=PolarsSinks.rewrite) as rewrite:
+        with patch("dynamicio.engines.polars.sinks.PolarsSinks.rewrite", wraps=PolarsSinks.rewrite) as rewrite:
             Files.polars(config, Pair).sink(frame.lazy())
         return rewrite.call_count
 
@@ -302,7 +302,7 @@ class TestSinkWritesInOnePass:
         counted = []
 
         # When
-        with patch("dynamicio.engines.polars_sinks.PolarsSinks.collect", wraps=PolarsSinks.collect) as collect:
+        with patch("dynamicio.engines.polars.sinks.PolarsSinks.collect", wraps=PolarsSinks.collect) as collect:
             Files.polars(config, Pair).sink([first.lazy(), second.lazy()])
             counted.extend(collect.call_args_list)
         whole = tmp_path / "whole"

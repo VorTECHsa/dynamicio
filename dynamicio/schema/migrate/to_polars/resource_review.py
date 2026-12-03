@@ -5,8 +5,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import yaml
 
-from dynamicio.engines.polars_options import PolarsOptions
-from dynamicio.engines.polars_postgres import PolarsPostgres
+from dynamicio.engines.polars.options import PolarsOptions
+from dynamicio.engines.polars.postgres import PolarsPostgres
 from dynamicio.errors import EngineResourceError
 from dynamicio.mixins.utils import get_string_template_field_names
 

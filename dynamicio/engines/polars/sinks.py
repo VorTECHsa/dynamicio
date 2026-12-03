@@ -22,14 +22,14 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from dynamicio.engines.engine import Engine
-from dynamicio.engines.polars_checks import PolarsChecks
-from dynamicio.engines.polars_files import PolarsFiles
-from dynamicio.engines.polars_parquet import PolarsParquet
+from dynamicio.engines.polars.checks import PolarsChecks
+from dynamicio.engines.polars.files import PolarsFiles
+from dynamicio.engines.polars.parquet import PolarsParquet
 from dynamicio.mixins.utils import get_file_type_value
 
 if TYPE_CHECKING:  # pragma: no cover
     from dynamicio.core import DynamicDataIO
-    from dynamicio.engines.polars_engine import PolarsEngine
+    from dynamicio.engines.polars.engine import PolarsEngine
 
 
 class PolarsSinks:

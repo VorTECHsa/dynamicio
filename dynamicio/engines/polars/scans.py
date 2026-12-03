@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Any, Dict, List, MutableMapping, Optional
 import polars as pl
 
 from dynamicio.engines.engine import Engine
-from dynamicio.engines.polars_files import PolarsFiles
-from dynamicio.engines.polars_s3 import PolarsS3
+from dynamicio.engines.polars.files import PolarsFiles
+from dynamicio.engines.polars.s3 import PolarsS3
 from dynamicio.errors import ColumnsDataTypeError, NoObjectsFoundError
 from dynamicio.mixins import utils, with_s3
 from dynamicio.mixins.utils import get_file_type_value

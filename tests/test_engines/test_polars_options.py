@@ -3,7 +3,7 @@ import csv
 
 import pytest
 
-from dynamicio.engines.polars_options import PolarsOptions
+from dynamicio.engines.polars.options import PolarsOptions
 from dynamicio.errors import DynamicIOError, EngineResourceError
 
 

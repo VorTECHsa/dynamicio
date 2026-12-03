@@ -18,7 +18,7 @@ from tests.mocking.io import MockKafkaProducer, WriteKafkaIO, WriteKeyedKafkaIO
 
 pl = pytest.importorskip("polars")
 DataModel = pytest.importorskip("dynamicio.schema.polars").DataModel
-PolarsKafka = pytest.importorskip("dynamicio.engines.polars_kafka").PolarsKafka
+PolarsKafka = pytest.importorskip("dynamicio.engines.polars.kafka").PolarsKafka
 FilesIO = pytest.importorskip("tests.test_engines.test_polars_files").FilesIO
 
 

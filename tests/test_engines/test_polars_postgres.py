@@ -12,7 +12,7 @@ from dynamicio.mixins.with_postgres import WithPostgres
 from tests.integration.resources import Resources
 
 pl = pytest.importorskip("polars")
-PolarsPostgres = pytest.importorskip("dynamicio.engines.polars_postgres").PolarsPostgres
+PolarsPostgres = pytest.importorskip("dynamicio.engines.polars.postgres").PolarsPostgres
 postgres = pytest.importorskip("tests.integration.test_polars_postgres")
 FilesIO, Rows, Tables = postgres.FilesIO, postgres.Rows, postgres.Tables
 

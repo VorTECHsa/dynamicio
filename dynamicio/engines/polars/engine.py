@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, Any, Dict, List, NoReturn, Optional, Tuple
 
 from dynamicio.engines.engine import Engine
-from dynamicio.engines.polars_checks import PolarsChecks
+from dynamicio.engines.polars.checks import PolarsChecks
 from dynamicio.engines.registry import Registry
 from dynamicio.errors import ColumnsDataTypeError, EngineResourceError
 
@@ -49,9 +49,9 @@ class PolarsEngine(Engine):
                 a Kafka resource has no ``key_column`` of its model, or a validation or a metric to apply has no polars implementation.
         """
         # pylint: disable=import-outside-toplevel
-        from dynamicio.engines.polars_files import PolarsFiles
-        from dynamicio.engines.polars_kafka import PolarsKafka
-        from dynamicio.engines.polars_postgres import PolarsPostgres
+        from dynamicio.engines.polars.files import PolarsFiles
+        from dynamicio.engines.polars.kafka import PolarsKafka
+        from dynamicio.engines.polars.postgres import PolarsPostgres
 
         source = self.source_of(io)
         if source in PolarsPostgres.SOURCES:
@@ -91,10 +91,10 @@ class PolarsEngine(Engine):
         ``NotImplementedError`` of the pandas engine.
         """
         # pylint: disable=import-outside-toplevel
-        from dynamicio.engines.polars_athena import PolarsAthena
-        from dynamicio.engines.polars_files import PolarsFiles
-        from dynamicio.engines.polars_postgres import PolarsPostgres
-        from dynamicio.engines.polars_scans import PolarsScans
+        from dynamicio.engines.polars.athena import PolarsAthena
+        from dynamicio.engines.polars.files import PolarsFiles
+        from dynamicio.engines.polars.postgres import PolarsPostgres
+        from dynamicio.engines.polars.scans import PolarsScans
 
         source = self.source_of(io)
         if source in PolarsPostgres.SOURCES:
@@ -113,9 +113,9 @@ class PolarsEngine(Engine):
         An Athena write raises the ``NotImplementedError`` of the pandas engine.
         """
         # pylint: disable=import-outside-toplevel
-        from dynamicio.engines.polars_files import PolarsFiles
-        from dynamicio.engines.polars_kafka import PolarsKafka
-        from dynamicio.engines.polars_postgres import PolarsPostgres
+        from dynamicio.engines.polars.files import PolarsFiles
+        from dynamicio.engines.polars.kafka import PolarsKafka
+        from dynamicio.engines.polars.postgres import PolarsPostgres
 
         source = self.source_of(io)
         if source in PolarsPostgres.SOURCES:
@@ -132,8 +132,8 @@ class PolarsEngine(Engine):
     def check_operation(self, io: "DynamicDataIO", operation: str) -> None:
         """Refuse a ``scan`` or a ``sink`` of a resource that the polars engine does not scan or sink yet."""
         # pylint: disable=import-outside-toplevel
-        from dynamicio.engines.polars_scans import PolarsScans
-        from dynamicio.engines.polars_sinks import PolarsSinks
+        from dynamicio.engines.polars.scans import PolarsScans
+        from dynamicio.engines.polars.sinks import PolarsSinks
 
         sources = {"scan": PolarsScans.SOURCES, "sink": PolarsSinks.SOURCES}.get(operation)
         source = self.source_of(io)
@@ -142,7 +142,7 @@ class PolarsEngine(Engine):
 
     def scan(self, io: "DynamicDataIO") -> Any:
         """The ``LazyFrame`` of a ``local``, ``local_batch``, ``s3_file`` or ``s3_path_prefix`` resource. Other resources are not scanned yet."""
-        from dynamicio.engines.polars_scans import PolarsScans  # pylint: disable=import-outside-toplevel
+        from dynamicio.engines.polars.scans import PolarsScans  # pylint: disable=import-outside-toplevel
 
         self.check_operation(io, "scan")
         return PolarsScans.scan(io)
@@ -152,7 +152,7 @@ class PolarsEngine(Engine):
 
         The destination changes only after the validations pass. Other resources are not sunk yet.
         """
-        from dynamicio.engines.polars_sinks import PolarsSinks  # pylint: disable=import-outside-toplevel
+        from dynamicio.engines.polars.sinks import PolarsSinks  # pylint: disable=import-outside-toplevel
 
         self.check_operation(io, "sink")
         PolarsSinks.sink(self, io, frame)

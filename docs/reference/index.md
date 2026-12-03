@@ -68,17 +68,17 @@ reference documents the public classes and functions; names beginning with an un
 
 ::: dynamicio.engines.registry
 
-::: dynamicio.engines.pandas_engine
+::: dynamicio.engines.pandas.engine
 
-::: dynamicio.engines.polars_engine
+::: dynamicio.engines.polars.engine
 
-::: dynamicio.engines.polars_sinks
+::: dynamicio.engines.polars.sinks
 
-::: dynamicio.engines.polars_postgres
+::: dynamicio.engines.polars.postgres
 
-::: dynamicio.engines.polars_kafka
+::: dynamicio.engines.polars.kafka
 
-::: dynamicio.engines.polars_athena
+::: dynamicio.engines.polars.athena
 
 ## Schemas
 

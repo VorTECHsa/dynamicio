@@ -13,7 +13,7 @@ from tests.mocking.io import WriteKafkaIO, WriteKeyedKafkaIO
 
 pl = pytest.importorskip("polars")
 kafka = pytest.importorskip("tests.test_engines.test_polars_kafka")
-PolarsKafka = pytest.importorskip("dynamicio.engines.polars_kafka").PolarsKafka
+PolarsKafka = pytest.importorskip("dynamicio.engines.polars.kafka").PolarsKafka
 FilesIO, Messages, PandasMessages, Plain, Topics = kafka.FilesIO, kafka.Messages, kafka.PandasMessages, kafka.Plain, kafka.Topics
 
 pytestmark = [pytest.mark.integration, pytest.mark.floci]

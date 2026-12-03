@@ -141,7 +141,7 @@ class TestPolarsAthenaWrite:
         frame = pl.DataFrame({"id": [1], "price": [0.5], "name": ["a"], "flag": [True], "n": [1], "at": [datetime(2024, 1, 1)]})
 
         # When
-        with patch.object(FilesIO, "_write_to_athena") as athena, patch("dynamicio.engines.polars_files.PolarsFiles.write") as files:
+        with patch.object(FilesIO, "_write_to_athena") as athena, patch("dynamicio.engines.polars.files.PolarsFiles.write") as files:
             io.write(frame)
 
         # Then

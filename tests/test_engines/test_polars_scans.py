@@ -16,8 +16,8 @@ pl = pytest.importorskip("polars")
 pa = pytest.importorskip("pyarrow")
 pq = pytest.importorskip("pyarrow.parquet")
 polars_files = pytest.importorskip("tests.test_engines.test_polars_files")
-PolarsScans = pytest.importorskip("dynamicio.engines.polars_scans").PolarsScans
-PolarsS3 = pytest.importorskip("dynamicio.engines.polars_s3").PolarsS3
+PolarsScans = pytest.importorskip("dynamicio.engines.polars.scans").PolarsScans
+PolarsS3 = pytest.importorskip("dynamicio.engines.polars.s3").PolarsS3
 Files, FilesIO, Pair = polars_files.Files, polars_files.FilesIO, polars_files.Pair
 
 

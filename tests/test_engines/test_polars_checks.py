@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dynamicio.engines.polars_checks import PolarsChecks
+from dynamicio.engines.polars.checks import PolarsChecks
 from dynamicio.errors import ColumnsDataTypeError
 
 pl = pytest.importorskip("polars")

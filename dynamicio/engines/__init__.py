@@ -8,8 +8,8 @@ Set the engine once, at the start of the process, before the first read or write
 
 from dynamicio.engines.engine import Engine
 from dynamicio.engines.engine_setting import EngineSetting
-from dynamicio.engines.pandas_engine import PandasEngine
-from dynamicio.engines.polars_engine import PolarsEngine
+from dynamicio.engines.pandas.engine import PandasEngine
+from dynamicio.engines.polars.engine import PolarsEngine
 from dynamicio.engines.registry import Registry
 
 configure = EngineSetting.configure

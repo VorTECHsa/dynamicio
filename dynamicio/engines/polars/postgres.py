@@ -11,7 +11,7 @@ import pandas as pd
 import polars as pl
 from sqlalchemy.exc import ProgrammingError
 
-from dynamicio.engines.polars_files import PolarsFiles
+from dynamicio.engines.polars.files import PolarsFiles
 from dynamicio.errors import EngineResourceError
 from dynamicio.mixins import utils, with_postgres
 from dynamicio.mixins.with_postgres import WithPostgres

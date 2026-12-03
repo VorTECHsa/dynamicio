@@ -10,8 +10,8 @@ import threading
 from typing import Any, Dict, Optional, Tuple
 
 from dynamicio.engines.engine import Engine
-from dynamicio.engines.pandas_engine import PandasEngine
-from dynamicio.engines.polars_engine import PolarsEngine
+from dynamicio.engines.pandas.engine import PandasEngine
+from dynamicio.engines.polars.engine import PolarsEngine
 from dynamicio.errors import EngineConfigurationError
 
 logger = logging.getLogger(__name__)

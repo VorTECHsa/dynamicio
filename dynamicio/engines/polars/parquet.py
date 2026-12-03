@@ -11,7 +11,7 @@ import pandas as pd
 import polars as pl
 import pyarrow as pa
 
-from dynamicio.engines.polars_options import PolarsOptions
+from dynamicio.engines.polars.options import PolarsOptions
 from dynamicio.errors import EngineResourceError
 from dynamicio.formats.parquet.index import ParquetIndex
 from dynamicio.schema.polars_dtypes import DtypeMap
