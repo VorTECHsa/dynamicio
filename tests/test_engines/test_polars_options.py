@@ -135,8 +135,14 @@ class TestJsonOptions:
             PolarsOptions.check("json", "local", {})
 
     @pytest.mark.unit
-    def test_the_default_orient_of_an_s3_object_is_records_and_is_accepted(self):
-        PolarsOptions.check("json", "s3_file", {})
+    @pytest.mark.parametrize("source", ["s3_file", "s3_path_prefix"])
+    def test_the_default_orient_of_an_s3_object_is_records_and_is_accepted(self, source):
+        PolarsOptions.check("json", source, {})
+
+    @pytest.mark.unit
+    def test_the_default_orient_of_a_local_batch_is_columns_and_needs_an_index_column(self):
+        with pytest.raises(EngineResourceError, match="orient columns only with the index_column option"):
+            PolarsOptions.check("json", "local_batch", {})
 
     @pytest.mark.unit
     @pytest.mark.parametrize("orient", ["split", "values", "table"])

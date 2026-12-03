@@ -184,8 +184,8 @@ class PolarsOptions:
     def check_json(cls, source: str, options: Mapping[str, Any]) -> None:
         """Refuse a JSON orient other than records, index and columns, and orient index or columns without ``index_column`` (decision 9 of ADR 0010).
 
-        The default orient is records on S3 and columns on a local file, as on pandas. The keys of orient index and columns are the index of a pandas
-        frame. A polars frame has no index, so the ``index_column`` option names the column of the keys.
+        The default orient is records on S3 (an object, or each object of a prefix) and columns on a local file, as on pandas. The keys of orient
+        index and columns are the index of a pandas frame. A polars frame has no index, so the ``index_column`` option names the column of the keys.
         """
         orient = cls.json_orient(source, options)
         index_column = options.get("index_column")
@@ -203,8 +203,11 @@ class PolarsOptions:
 
     @staticmethod
     def json_orient(source: str, options: Mapping[str, Any]) -> str:
-        """The JSON orient of a resource: the ``orient`` option, or records on S3 and columns on a local file, as on pandas."""
-        return options.get("orient", "records" if source == "s3_file" else "columns")
+        """The JSON orient of a resource: the ``orient`` option, or records on S3 and columns on a local file, as on pandas.
+
+        pandas reads each object of an ``s3_path_prefix`` with the S3 reader of one object, so its default orient is also records.
+        """
+        return options.get("orient", "records" if source in ("s3_file", "s3_path_prefix") else "columns")
 
     @classmethod
     def read_arguments(cls, file_type: str, options: Mapping[str, Any]) -> Dict[str, Any]:

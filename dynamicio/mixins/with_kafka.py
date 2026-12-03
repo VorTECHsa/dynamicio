@@ -9,7 +9,7 @@ from typing import Any, Callable, Iterable, Mapping, MutableMapping, Optional, U
 
 import pandas as pd  # type: ignore
 import simplejson
-from confluent_kafka import Producer
+from confluent_kafka import KafkaError, Producer
 
 # Application Imports
 from dynamicio.config.pydantic import DataframeSchema, KafkaDataEnvironment
@@ -106,6 +106,7 @@ class WithKafka:
     __value_serializer: Optional[Callable[[Mapping[Any, Any]], bytes]] = None
 
     # N.B.: Please refer to https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md and update this config in case of a major release change.
+    PURGE_ERRORS = frozenset({KafkaError._PURGE_QUEUE, KafkaError._PURGE_INFLIGHT})  # pylint: disable=protected-access
     DYNAMICIO_OPTIONS = {"key_column", "key_generator", "document_transformer", "key_serializer", "value_serializer", "flush_timeout"}  # options of the write, not of the producer
 
     VALID_CONFIG_KEYS = {
@@ -344,9 +345,29 @@ class WithKafka:
         if key_column is not None and not isinstance(key_column, str):
             raise ValueError(f"`key_column` must be the name of a column, got {key_column!r}")
 
-        for frame in [df] if isinstance(df, pd.DataFrame) else df:
-            self._send_frame(frame, topic, key_column, flush_timeout)
-        self._flush(topic, flush_timeout)
+        try:
+            for frame in [df] if isinstance(df, pd.DataFrame) else df:
+                self._send_frame(frame, topic, key_column, flush_timeout)
+            self._flush(topic, flush_timeout)
+        except BaseException:
+            self._purge(topic)
+            raise
+
+    def _purge(self, topic: str) -> None:
+        """Drop the messages of a failed write that the producer has not delivered.
+
+        The producer stays with the IO object. Without the purge, a retry of the write, or the next write of the same IO object, sends the
+        queued messages of the failed write a second time: for example, a frame whose third chunk fails to convert leaves the messages of the
+        first 2 chunks in the queue. A purged message that was in flight can still reach the broker: only the messages of the local queue are
+        sure to be dropped.
+        """
+        queued = len(self.__producer)
+        self.__producer.purge()
+        try:
+            self.__producer.poll(0)  # serve the delivery reports of the purged messages (see `_on_delivery`)
+        except Exception as error:  # pylint: disable=broad-except
+            logger.warning(f"A delivery report of Kafka topic {topic} failed while the producer purged a failed write: {error}")  # the write error is raised next
+        logger.warning(f"Purged {queued} undelivered messages to Kafka topic {topic} after a failed write")
 
     def _send_frame(self, df: pd.DataFrame, topic: str, key_column: Optional[str], flush_timeout: Optional[float]) -> None:
         """Queue one message for each row of a frame. The keys come from `key_column`, or from the index without it."""
@@ -405,7 +426,9 @@ class WithKafka:
 
     @staticmethod
     def _on_delivery(err, msg):
-        """Callback for message delivery."""
+        """Callback for message delivery. The messages that `_purge` dropped have a purge error, and raise nothing."""
+        if err is not None and err.code() in WithKafka.PURGE_ERRORS:
+            return
         if err is not None:
             raise Exception(f"Message delivery failed: {err}, for message: {msg}")
 

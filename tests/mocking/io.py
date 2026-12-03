@@ -141,6 +141,7 @@ class MockKafkaProducer:
         self.my_stream = []
         self.config = kwargs  # Store the config to ensure it can accept any options
         self.produce_call_count = 0
+        self.purges = 0
 
     def produce(self, topic: str, key: Optional[bytes], value: bytes, on_delivery: Callable):  # pylint: disable=unused-argument
         self.my_stream.append({"key": key, "value": value})
@@ -152,6 +153,12 @@ class MockKafkaProducer:
 
     def flush(self, timeout=None):  # pylint: disable=unused-argument
         return 0
+
+    def __len__(self):
+        return 0
+
+    def purge(self, *args, **kwargs):  # pylint: disable=unused-argument
+        self.purges += 1
 
     def close(self):
         pass

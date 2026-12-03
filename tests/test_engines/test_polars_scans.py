@@ -537,12 +537,13 @@ class TestPrefixReadOfJson:
 
     @pytest.mark.unit
     @pytest.mark.parametrize("compression", [None, "bz2"])
-    def test_the_json_objects_of_a_prefix_read_as_one_frame(self, moto_s3_bucket, tmp_path, compression):
+    @pytest.mark.parametrize("orient", [None, "records"], ids=["default orient", "orient records"])
+    def test_the_json_objects_of_a_prefix_read_as_one_frame(self, moto_s3_bucket, tmp_path, compression, orient):
         # Given
         for name, rows in (("1", {"a": [1, 2], "b": ["x", None]}), ("2", {"a": [3], "b": ["z"]})):
             pd.DataFrame(rows).to_json(tmp_path / f"{name}.json", orient="records", compression=compression)
             moto_s3_bucket.put_object(Bucket=constants.MOCK_BUCKET, Key=f"data/{name}.json", Body=(tmp_path / f"{name}.json").read_bytes())
-        options = {"orient": "records", **({"compression": compression} if compression else {})}
+        options = {**({"orient": orient} if orient else {}), **({"compression": compression} if compression else {})}
         config = Files.config(tmp_path, "json", options, "s3_path_prefix", bucket=constants.MOCK_BUCKET, path_prefix="data/")
 
         # When
