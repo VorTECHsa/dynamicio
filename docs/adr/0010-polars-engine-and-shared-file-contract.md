@@ -375,12 +375,12 @@ Phase 5 as built:
   - A metric query that fails makes the `collect_all` fail. Its polars error then comes before the result of the validations, and the destination does not change.
 - A parquet sink to one file streams the rows to the temporary file with lz4. pyarrow then copies its row groups to a second file with the arrow types,
   the pandas metadata and the options of `write()`. The same `collect_all` counts the rows and the categories of each `Categorical` column for that metadata.
-  The file has the footer and the row groups of `write()`. Only one row group is in memory at a time.
+  The file has the footer and the row groups of `write()`. Only one row group is in memory at a time. The review of phases 4 to 7 replaces this
+  path with a one-pass sink for most files (see the end of phase 7). The copy stays for the files that the one-pass sink cannot write.
 - pyarrow reads the temporary file without `pre_buffer`. With `pre_buffer`, `iter_batches` kept the compressed column chunks of the row groups that it
   had read, and the copy of a file of 12M rows took 2.8 GiB of arrow memory, against 0.9 GiB without it (pyarrow 25.0.1). The bytes are the same.
-- A direct `sink_parquet` to the final file, without the copy, is about 5 times faster (1.4 s against 8.0 s for 12M rows). It is rejected: polars 2.1
-  writes the `large_string` and `large_list` arrow types, and its `arrow_schema` option refuses `string`. The arrow schema of the files would change.
 - A local file goes into place with `os.replace`, from a temporary directory in the directory of the file. An S3 file goes up with the upload of change 13.
+  The name of the temporary directory starts with `.dynamicio-sink-`. A hard kill (`SIGKILL`, out of memory) leaves it, and the polars guide says so.
 - A CSV or JSON sink and a prefix sink collect the frame and call the writer of `write()`. The bytes stay equal to 11.1.0, and the prefix writer of the
   pandas engine gives the same objects and deletes the same old objects for each `mode`. A prefix write thus no longer raises `NotImplementedError`.
 - Change 13 applies to the parquet writes of the polars engine to S3. `S3Upload` uses the boto3 transfer manager with parts of 64 MiB, 4 in flight and
@@ -451,6 +451,25 @@ Phase 7 as built:
   - `Duration` columns of a prefix give the finest time unit. The objects with the same units are one scan, and a cast gives the finest unit.
   - The CSV options `escapechar` and `doublequote` raise `EngineResourceError` on polars, and `quoting=csv.QUOTE_NONE` reads the quotes as text.
   - The parts of a sink take the column order of the first part. The footer read repeats a ranged `GetObject` that breaks while it reads the body.
+- The reviews of 2026-12-02 and 2026-12-03 change these items:
+  - A parquet `sink()` writes the final file with `sink_parquet` in one pass, with the `ARROW:schema` and the pandas metadata of the pandas file. The
+    arrow types, the footer and the frame are thus those of `write()`. On 12M rows of a consumer's event data, the sink took 1.7 s against 8.6 s for
+    the copy of a staged file. This replaces the rejection of a direct `sink_parquet` in phase 5.
+  - The one-pass sink needs a file with rows, no `Categorical`, `Enum` or all-null column, and only the options `compression`, `row_group_size` and the
+    timestamp options. Another file goes to the staged copy of phase 5.
+  - The one-pass sink passes `row_group_size` only if the resource sets it. A default of 1Mi rows made the peak memory of a 20M-row sink 2.41 GB, against
+    0.94 GB with the polars default.
+  - `sink()` takes each `compression` of `write()`: `None`, a codec name in any case and a codec for each column. The staged copy writes the values that
+    polars does not write. `coerce_timestamps` without `allow_truncated_timestamps` goes to the staged copy, so a value that loses digits raises the
+    `ArrowInvalid` of `write()`.
+  - `validate_from_schema` and `log_metrics_from_schema` refuse the polars engine in a fork, as `read()` does. Before, a forked child could deadlock in
+    `collect_all`. The check of the validation and metric names runs whatever the values of the validation and metric flags.
+  - The default JSON orient of an `s3_path_prefix` resource on polars is `records`, as for `s3_file` and as on pandas. polars reads JSON records that
+    the pandas engine compressed with bz2, xz or zip, by the suffix or by the `compression` option.
+  - A Kafka write that fails purges the undelivered messages of the producer, and raises the error again. Before, a retry on the same IO object sent
+    the queued messages twice.
+  - The engine keeps the region of a bucket only after `HeadBucket` gives it. An `s3_path_prefix` resource whose `dynamic_file_path` has no `/**/` raises
+    `EngineResourceError` when the user builds the resource.
 
 Change 26 is the floci fixture of decision 15. RND-25426 delivers it before phase 1, with the pandas integration tests. The polars S3 tests of phase 3 are its first polars users.
 
