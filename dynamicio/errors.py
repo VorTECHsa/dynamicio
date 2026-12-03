@@ -208,7 +208,7 @@ class WrongFrameError(DynamicIOError, TypeError):
 
 
 class EngineResourceError(DynamicIOError, ValueError):
-    """Error raised when the engine of the process cannot read or write a resource, for example an option that has no polars entry (decision 6 of ADR 0010).
+    """Error raised when the engine of the process cannot read or write a resource, for example an option that has no polars entry.
 
     The user gets it when the IO object is built, and again at each read and write, so that a `configure()` after the build cannot bypass the check.
     """

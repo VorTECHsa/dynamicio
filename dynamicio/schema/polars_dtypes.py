@@ -1,4 +1,4 @@
-"""The dtype map between pandas and polars (ADR 0010, decision 14).
+"""The dtype map between pandas and polars.
 
 The map is many to one: ``int64`` and ``Int64`` both become ``Int64``, and ``object`` and ``string`` both become ``String``. A ``List`` of a scalar dtype
 of the map pairs with ``object``, the pandas dtype of a column of lists, but ``object`` alone gives ``String``. A polars model keeps the pandas

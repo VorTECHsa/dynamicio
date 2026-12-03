@@ -4,7 +4,7 @@ A scan gives a ``LazyFrame`` with the schema columns. ``DynamicDataIO.scan()`` t
 to the polars scanners, so a filter or a selection of the caller reads only the row groups and the columns that it needs (ADR 0004). polars has no lazy
 reader of a JSON array, so a JSON scan reads the file with the eager reader of the engine.
 
-A parquet prefix is one ``scan_parquet`` of all its objects that keeps ADR 0002 (decision 13 of ADR 0010):
+A parquet prefix is one ``scan_parquet`` of all its objects that keeps ADR 0002:
 
 - The engine reads the footer of each object. The type of each column is the widest type of the footers, and the scan upcasts the narrower objects.
   When the types of a column do not upcast, the objects without rows do not count, as in the ``pd.concat`` of the pandas engine.
@@ -107,7 +107,7 @@ class PolarsScans:
 
     @classmethod
     def scan_objects(cls, io: "DynamicDataIO", bucket: str, urls: List[str], source: str, options: MutableMapping[str, Any]) -> pl.LazyFrame:
-        """One ``scan_parquet`` of the objects of a prefix, with an explicit schema from their footers (ADR 0002 and decision 13 of ADR 0010).
+        """One ``scan_parquet`` of the objects of a prefix, with an explicit schema from their footers (ADR 0002).
 
         Raises:
             ValueError: No object has a column of the schema.

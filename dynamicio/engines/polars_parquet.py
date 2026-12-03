@@ -1,6 +1,6 @@
 """The parquet footer of the polars engine: the arrow types and the pandas metadata that ``DataFrame.to_parquet`` gives for the pandas dtypes of a model.
 
-A parquet file of the polars engine then gives the same frame to the pandas engine of 11.1.0 (rule 2 of ADR 0010). ``PolarsFiles`` and ``PolarsSinks``
+A parquet file of the polars engine then gives the same frame to the pandas engine of 11.1.0. ``PolarsFiles`` and ``PolarsSinks``
 write with this footer.
 """
 
@@ -42,7 +42,7 @@ class PolarsParquet:
 
     @staticmethod
     def pandas_dtype(io: "DynamicDataIO", column: str, has_nulls: bool) -> str:
-        """The pandas dtype of a column of the model, with the nullable dtype of an integer or a boolean column that has a null (decision 14 of ADR 0010)."""
+        """The pandas dtype of a column of the model, with the nullable dtype of an integer or a boolean column that has a null."""
         dtype = io.schema.columns[column].data_type
         return DtypeMap.holding_nulls(dtype) if has_nulls else dtype
 

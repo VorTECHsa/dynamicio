@@ -1,5 +1,4 @@
 # pylint: disable=missing-module-docstring, missing-class-docstring, missing-function-docstring
-import functools
 import logging
 import types
 from datetime import datetime, timedelta, timezone
@@ -519,7 +518,7 @@ class Sessions:
         head_bucket = head_bucket or (lambda Bucket: {"ResponseMetadata": {"HTTPHeaders": {"x-amz-bucket-region": region}}})
         client = types.SimpleNamespace(meta=types.SimpleNamespace(region_name=region, endpoint_url=endpoint), head_bucket=head_bucket)
         # A new cache of the bucket regions for each test, which the monkeypatch removes after the test
-        monkeypatch.setattr(PolarsS3, "bucket_region", staticmethod(functools.lru_cache(maxsize=None)(PolarsS3.bucket_region.__wrapped__)))
+        monkeypatch.setattr(PolarsS3, "_bucket_regions", {})
         monkeypatch.setattr("dynamicio.mixins.with_s3._shared_boto3_session", lambda: session)
         monkeypatch.setattr("dynamicio.mixins.with_s3._shared_s3_client", lambda: client)
 
@@ -551,6 +550,15 @@ class TestPrefixReadOfJson:
 
         # Then
         assert result.to_dicts() == [{"a": 1, "b": "x"}, {"a": 2, "b": None}, {"a": 3, "b": "z"}]
+
+    @pytest.mark.unit
+    def test_a_dynamic_file_path_without_the_double_star_is_refused(self, tmp_path):
+        # Given
+        config = Files.config(tmp_path, "parquet", source="s3_path_prefix", bucket=constants.MOCK_BUCKET, dynamic_file_path="data/{run}.parquet")
+
+        # When / Then
+        with pytest.raises(EngineResourceError, match="the dynamic_file_path 'data/{run}.parquet' of .* has no '/\\*\\*/'"):
+            Files.polars(config, Pair, run="a")
 
 
 class TestS3Credentials:
@@ -679,6 +687,20 @@ class TestBucketRegion:
         # Then
         assert regions == ["eu-west-2"] * 3
         assert calls == ["b", "c"]
+
+    @pytest.mark.unit
+    def test_a_response_without_the_region_is_asked_again(self, monkeypatch):
+        # Given: a first HeadBucket without the region header, for example a throttled request
+        answers = [{"ResponseMetadata": {"HTTPHeaders": {}}}, {"ResponseMetadata": {"HTTPHeaders": {"x-amz-bucket-region": "us-east-1"}}}]
+        calls = []
+        Sessions.patch(monkeypatch, Sessions.credentials(), head_bucket=lambda Bucket: calls.append(Bucket) or answers[len(calls) - 1])
+
+        # When
+        regions = [PolarsS3.arguments("b")["storage_options"]["aws_region"] for _ in range(3)]
+
+        # Then
+        assert regions == ["eu-west-1", "us-east-1", "us-east-1"]
+        assert calls == ["b", "b"]
 
     @pytest.mark.unit
     def test_another_endpoint_does_not_ask_the_region_of_the_bucket(self, monkeypatch):

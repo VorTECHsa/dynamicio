@@ -8,7 +8,7 @@ scans a `local_batch` or an `s3_path_prefix` resource. It writes an `s3_path_pre
 writes a `postgres` resource, reads an `athena` resource and writes a `kafka` resource. A Kafka read and an Athena write raise the
 `NotImplementedError` of the pandas engine.
 
-[ADR 0010](https://github.com/VorTECHsa/dynamicio/pull/140) records the design. The ADR is not final and changes with each release of the engine.
+The design proposal of the engine is in [pull request #140](https://github.com/VorTECHsa/dynamicio/pull/140). It is not an accepted ADR, and the engine can differ from it. This guide and the docstrings describe the engine as it is.
 
 ## Set the engine
 
@@ -304,6 +304,7 @@ assert big_orders.read()["order_id"].to_list() == [3]
 - A parquet sink to a `local` or an `s3_file` resource streams the rows to a temporary file. It then copies the row groups to a file with the arrow
   types, the pandas metadata and the options of `write()`. The file has the footer and the row groups of `write()`.
 - A local file goes into place with `os.replace`, from a temporary directory beside it. An S3 file goes up with the upload of `write()`.
+- The temporary directory of a local parquet sink has a name that starts with `.dynamicio-sink-`. The sink deletes it at the end, also after an error. A process that stops without a cleanup, for example after `SIGKILL` or an out-of-memory kill, leaves it beside the destination. It can then hold a parquet file as large as the output. You can delete it when no sink to that directory runs.
 - A CSV, a JSON or a prefix sink collects the frame and calls the writer of `write()`, so the bytes and the objects are equal.
 - A failed validation raises `SchemaValidationError`, and the file or the objects do not change. The metrics are logged only after the validations pass.
 - A failed cast in the plan, or a schema column that is not in the frame, raises `ColumnsDataTypeError`.

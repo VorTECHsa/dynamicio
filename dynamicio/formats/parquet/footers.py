@@ -1,4 +1,4 @@
-"""The footer of a parquet file: its arrow schema, its key-value metadata and its row count, without the rows (change 19 of ADR 0010).
+"""The footer of a parquet file: its arrow schema, its key-value metadata and its row count, without the rows.
 
 The footer read is the same on the two engines. It reads a ``local`` file with pyarrow, and the end of an ``s3_file`` object with ranged ``GetObject``
 calls: one call gets the last ``TAIL_BYTES`` bytes, and a second call gets the rest of a footer that is larger than that."""

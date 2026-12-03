@@ -1,4 +1,4 @@
-"""The S3 upload of the polars engine: a boto3 multipart upload that completes only when all its parts are uploaded (change 13 of ADR 0010)."""
+"""The S3 upload of the polars engine: a boto3 multipart upload that completes only when all its parts are uploaded."""
 
 import io as std_io
 from typing import Union

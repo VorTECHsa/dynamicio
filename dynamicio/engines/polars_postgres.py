@@ -1,4 +1,4 @@
-"""The Postgres reads and writes of the polars engine (change 21 of ADR 0010).
+"""The Postgres reads and writes of the polars engine.
 
 A read runs the query of the pandas engine as ``pd.read_sql`` runs it, so a ``sql_query`` and its ``params`` mean what they mean on pandas.
 A write sends the frame in chunks of ``CHUNK_ROWS`` rows to the COPY of the pandas engine, in one transaction. Each chunk changes to pandas with the

@@ -201,7 +201,7 @@ class DynamicDataIO:  # pylint: disable=too-many-instance-attributes
             df: The data to be written
         """
         engine = EngineSetting.use(self._model, (df,), resource=self)
-        # Decision 12 of ADR 0010: the validations and the metrics see the cast frame, as on a read. 11.x validated the frame of the caller.
+        # The validations and the metrics see the cast frame, as on a read. 11.x validated the frame of the caller.
         df = self._apply_schema(engine.select_columns(self, df))
 
         if self.apply_schema_validations:

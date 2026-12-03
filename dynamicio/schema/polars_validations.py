@@ -4,7 +4,7 @@ A polars validator does not compute its result. It returns a ``PolarsValidations
 turns their collected frames into a ``ValidationResult``. The engine collects the queries of all validators and of the Pandera checks in one
 ``pl.collect_all``, so a lazy frame is read once. The module needs polars, so only the polars engine imports it.
 
-The engine casts a frame before it validates it, and the cast changes float NaN to null (decision 3 of ADR 0010). A null is then the only missing value,
+The engine casts a frame before it validates it, and the cast changes float NaN to null. A null is then the only missing value,
 as NaN and None are in pandas.
 """
 

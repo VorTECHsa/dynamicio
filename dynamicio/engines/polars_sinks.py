@@ -1,7 +1,7 @@
 """The lazy writes of the polars engine: ``sink()`` of a ``LazyFrame`` to a ``local``, an ``s3_file`` or an ``s3_path_prefix`` resource.
 
-A sink runs the write, the validations and the metrics of the model in one ``pl.collect_all`` (change 11 of ADR 0010). The order of decision 12 still
-applies to what the caller sees:
+A sink runs the write, the validations and the metrics of the model in one ``pl.collect_all``. The caller still sees the order of ``write()``
+(select the columns, cast, validate, then compute the metrics):
 
 - The write goes to a temporary file first. The destination changes only after the validations pass, so a failed validation leaves the old file.
 - The metrics are logged only after the validations pass, as ``write()`` logs them.
@@ -55,6 +55,9 @@ class PolarsSinks:
         A list or a tuple of frames is the parts of one frame, in their order. Each part gets the schema columns and the casts of the model, and the
         sink then concatenates them. The parts can thus have other types of a column, for example ``Int32`` and ``Int64``, or a column of nulls only.
         The pandas metadata of the file comes from the model, so it has the types of the model and a ``RangeIndex`` of all the rows.
+
+        A local parquet sink writes in a temporary directory ``.dynamicio-sink-*`` beside the destination, and deletes it at the end. A process that
+        stops without a cleanup, for example after ``SIGKILL``, leaves the directory, and it can hold a file as large as the output.
 
         Raises:
             ColumnsDataTypeError: A schema column is not in a part, or a cast in the plan failed when the sink collected it.

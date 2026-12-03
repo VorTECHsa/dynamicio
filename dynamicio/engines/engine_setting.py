@@ -23,7 +23,7 @@ class EngineSetting:
     The default is pandas. ``configure`` changes it until the first read or write, which freezes it, so that all resources of a process take and give
     frames of one library. After that, ``configure`` with the same engine does nothing, and with another engine raises ``EngineConfigurationError``.
 
-    A process that ``fork`` makes from a process with the polars engine and polars imported cannot use the polars engine (change 24 of ADR 0010). The
+    A process that ``fork`` makes from a process with the polars engine and polars imported cannot use the polars engine. The
     threads of polars do not go into the fork, so a lock that one of them held stays locked, and the next polars call can wait for ever.
     """
 

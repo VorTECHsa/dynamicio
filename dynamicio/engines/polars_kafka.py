@@ -1,4 +1,4 @@
-"""The Kafka writes of the polars engine (decisions 4 and 7 of ADR 0010).
+"""The Kafka writes of the polars engine.
 
 A polars frame has no index, so the option ``key_column`` gives the message keys. A write sends the frame in chunks of ``CHUNK_ROWS`` rows to the producer of
 the pandas engine. Each chunk changes to pandas with the pandas dtypes of the model first, so ``key_generator``, ``document_transformer`` and the serializers get

@@ -1,7 +1,6 @@
 """The S3 access of the polars engine. polars and boto3 use the credentials, the region and the endpoint of the one boto3 session of the process."""
 
 import fnmatch
-import functools
 import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, NoReturn, Optional, Tuple
@@ -23,6 +22,7 @@ class PolarsS3:
     MAX_CONCURRENCY = 32  # the threads of `s3_read_down` on the pandas engine
     # The public endpoints that boto3 makes for a region: `s3.amazonaws.com` and `s3.<region>.amazonaws.com`. polars makes the same endpoint itself
     DEFAULT_ENDPOINT = re.compile(r"^s3(\.[a-z0-9-]+)?\.amazonaws\.com$")
+    _bucket_regions: Dict[str, str] = {}  # the found region of each bucket, for the life of the process
 
     @staticmethod
     def credentials() -> Tuple[Dict[str, str], Optional[int]]:
@@ -44,18 +44,23 @@ class PolarsS3:
         expiry = getattr(credentials, "_expiry_time", None)
         return values, int(expiry.timestamp()) if expiry else None
 
-    @staticmethod
-    @functools.lru_cache(maxsize=None)
-    def bucket_region(bucket: str) -> Optional[str]:
-        """The region of a bucket, from the ``x-amz-bucket-region`` header of ``HeadBucket``, or None if S3 does not give it. One call per bucket.
+    @classmethod
+    def bucket_region(cls, bucket: str) -> Optional[str]:
+        """The region of a bucket, from the ``x-amz-bucket-region`` header of ``HeadBucket``, or None if S3 does not give it.
 
         S3 gives the header with a 301 for a bucket in another region and with a 403, so the region does not need the ``GetBucketLocation`` permission.
+        Only a found region is cached: a response without the header, for example a throttled request, is asked again at the next scan.
         """
+        if bucket in cls._bucket_regions:
+            return cls._bucket_regions[bucket]
         try:
             response = with_s3._shared_s3_client().head_bucket(Bucket=bucket)  # pylint: disable=protected-access
         except ClientError as error:
             response = error.response
-        return response.get("ResponseMetadata", {}).get("HTTPHeaders", {}).get("x-amz-bucket-region")
+        region = response.get("ResponseMetadata", {}).get("HTTPHeaders", {}).get("x-amz-bucket-region")
+        if region:
+            cls._bucket_regions[bucket] = region
+        return region
 
     @classmethod
     def arguments(cls, bucket: str) -> Dict[str, Any]:

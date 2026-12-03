@@ -94,7 +94,7 @@ class ModelCompiler:
 
     @classmethod
     def dtype(cls, model: type, column: Any) -> str:
-        """The pandas dtype of a Pandera column: the declared dtype of a pandas model, the pair of the dtype map (decision 14 of ADR 0010) of a polars model."""
+        """The pandas dtype of a Pandera column: the declared dtype of a pandas model, the pair of ``DtypeMap`` of a polars model."""
         if cls.backend_of(model) == "polars":
             # pylint: disable=import-outside-toplevel
             from dynamicio.schema.polars_dtypes import DtypeMap

@@ -42,7 +42,7 @@ class PolarsEngine(Engine):
         raise NotImplementedError(f"the polars engine does not {operation} yet")
 
     def check_resource(self, io: "DynamicDataIO") -> None:
-        """Refuse a resource with a file type or an option that the polars engine cannot read or write (decision 6 of ADR 0010).
+        """Refuse a resource with a file type or an option that the polars engine cannot read or write.
 
         Raises:
             EngineResourceError: The file type or an option has no polars reader and writer, a Postgres option has no polars equivalent,
@@ -180,7 +180,7 @@ class PolarsEngine(Engine):
         return selected.with_columns(cs.float().fill_nan(None))
 
     def cast(self, io: "DynamicDataIO", frame: Any) -> Any:
-        """A frame with the polars dtypes of the model, and float NaN changed to null (decision 3 of ADR 0010).
+        """A frame with the polars dtypes of the model, and float NaN changed to null.
 
         A ``DataFrame`` casts column by column, so a failed cast names its column. A ``LazyFrame`` gets the casts in its plan, and a failed cast raises
         when the frame is collected. A string column casts to a ``Datetime`` with ``str.to_datetime``, as ``astype`` parses strings in pandas.

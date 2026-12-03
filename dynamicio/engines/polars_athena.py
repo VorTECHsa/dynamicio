@@ -1,4 +1,4 @@
-"""The Athena reads of the polars engine (decision 8 of ADR 0010).
+"""The Athena reads of the polars engine.
 
 awswrangler runs the query as on the pandas engine, with the same options, and the engine changes its pandas frame to a polars frame. The user gets a polars frame only.
 """

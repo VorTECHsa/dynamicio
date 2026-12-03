@@ -1,7 +1,7 @@
 """The eager file I/O of the polars engine: parquet, CSV and JSON files on a local disk, in a local batch and in one S3 object. ``PolarsScans`` reads
 an S3 prefix.
 
-A file that the polars engine writes gives the same frame to the pandas engine of 11.1.0 (rule 2 of ADR 0010):
+A file that the polars engine writes gives the same frame to the pandas engine of 11.1.0:
 
 - The CSV and JSON writers change the frame to pandas, with the pandas dtypes of the model, and call the pandas writers of 11.1.0. The bytes are then equal.
 - The parquet writer calls ``pyarrow.parquet.write_table``, as ``DataFrame.to_parquet`` does, with the pandas metadata of the model. A pandas reader
@@ -75,8 +75,8 @@ class PolarsFiles:
         """Refuse the file type and the options of a file resource that the polars engine cannot read or write. Other resources are not checked.
 
         Raises:
-            EngineResourceError: The file type or an option has no polars reader and writer, or the ``index_column`` of a JSON resource is not a column of
-                the model.
+            EngineResourceError: The file type or an option has no polars reader and writer, the ``dynamic_file_path`` of an ``s3_path_prefix`` resource
+                has no ``/**/``, or the ``index_column`` of a JSON resource is not a column of the model.
         """
         source = Engine.source_of(io)
         if source not in cls.READ_SOURCES:
@@ -86,6 +86,9 @@ class PolarsFiles:
         file_type = get_file_type_value(cls.section_of(io).file_type)
         PolarsOptions.check(file_type, source, options)
         cls.check_lists(io, file_type)
+        dynamic_file_path = getattr(cls.section_of(io), "dynamic_file_path", None)
+        if source == "s3_path_prefix" and dynamic_file_path and "/**/" not in f"/{dynamic_file_path}":
+            raise EngineResourceError(f"the dynamic_file_path {dynamic_file_path!r} of {io.name} has no '/**/': write it as '<prefix>/**/<file pattern>'")
         index_column = options.get("index_column")
         if index_column is not None and index_column not in io.schema.columns:
             raise EngineResourceError(f"the index_column {index_column!r} of {io.name} is not a column of its model: the columns are {list(io.schema.columns)}")
@@ -284,9 +287,9 @@ class PolarsFiles:
 
     @staticmethod
     def pandas_dtypes(io: "DynamicDataIO", frame: pl.DataFrame) -> Dict[str, str]:
-        """The pandas dtype of each column of a frame, from the model: the ``pandas_dtype`` metadata or the reverse map of decision 14 of ADR 0010.
+        """The pandas dtype of each column of a frame, from the model: the ``pandas_dtype`` metadata or the reverse map of ``DtypeMap``.
 
-        An integer or a boolean column with a null takes the nullable pandas dtype, as decision 14 states.
+        An integer or a boolean column with a null takes the nullable pandas dtype, as pandas gives it on a read.
         """
         return {column: PolarsParquet.pandas_dtype(io, column, frame.get_column(column).null_count() > 0) for column in frame.columns}
 

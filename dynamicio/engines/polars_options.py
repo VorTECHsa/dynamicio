@@ -1,4 +1,4 @@
-"""The option maps of the polars engine (decision 6 of ADR 0010): the 11.x option names of a file resource, and the polars arguments that they become."""
+"""The option maps of the polars engine: the 11.x option names of a file resource, and the polars arguments that they become."""
 
 import csv
 from typing import Any, Dict, Mapping, Optional
@@ -14,7 +14,7 @@ class PolarsOptions:
     ignores the options of the writer, and a write ignores the options of the reader, as on the pandas engine. An option that neither has raises
     ``EngineResourceError`` when the user builds the resource.
 
-    The CSV and JSON writers of the polars engine call the pandas writers of 11.1.0, so that the bytes are equal (rule 2 of ADR 0010). Their options are
+    The CSV and JSON writers of the polars engine call the pandas writers of 11.1.0, so that the bytes are equal. Their options are
     the options of these pandas writers. The parquet writer calls ``pyarrow.parquet.write_table``, as ``DataFrame.to_parquet`` does.
     """
 
@@ -182,7 +182,7 @@ class PolarsOptions:
 
     @classmethod
     def check_json(cls, source: str, options: Mapping[str, Any]) -> None:
-        """Refuse a JSON orient other than records, index and columns, and orient index or columns without ``index_column`` (decision 9 of ADR 0010).
+        """Refuse a JSON orient other than records, index and columns, and orient index or columns without ``index_column``.
 
         The default orient is records on S3 (an object, or each object of a prefix) and columns on a local file, as on pandas. The keys of orient
         index and columns are the index of a pandas frame. A polars frame has no index, so the ``index_column`` option names the column of the keys.

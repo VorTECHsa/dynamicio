@@ -54,7 +54,7 @@ class PandasEngine(Engine):
     def cast(self, io: "DynamicDataIO", frame: pd.DataFrame) -> pd.DataFrame:
         """Cast with ``DynamicDataIO._has_valid_dtypes``, and raise ``ColumnsDataTypeError`` for a missing schema column or a column that does not cast.
 
-        A missing column raised a ``KeyError`` up to dynamicio 11. It now raises the error of the polars engine (change 15 of ADR 0010).
+        A missing column raised a ``KeyError`` up to dynamicio 11. It now raises the error of the polars engine, so that the two engines raise the same error.
         """
         try:
             valid = io._has_valid_dtypes(frame)  # pylint: disable=protected-access
