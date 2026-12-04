@@ -114,7 +114,8 @@ class PolarsScans:
             ColumnsDataTypeError: The footers have types of a column that do not upcast to one type.
         """
         footers, rows = (list(values) for values in zip(*PolarsS3.footers(urls)))
-        requested = list(options.get("columns") or io.schema.column_names)
+        columns = options.get("columns")
+        requested = columns if isinstance(columns, list) else list(io.schema.column_names)  # as `scan_file` and `PolarsFiles.read_parquet` take it
         absent = collections.Counter(column for footer in footers for column in requested if column not in footer)
         if absent:
             with_s3.logger.warning(f"[s3] Some objects under {source} lack columns that are filled with nulls: {dict(sorted(absent.items()))} (objects lacking each column)")

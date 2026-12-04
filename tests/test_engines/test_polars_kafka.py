@@ -177,15 +177,34 @@ class TestKeyColumn:
         assert [message["key"] for message in keyed.my_stream] == [b"a", b"b", None]
 
     @pytest.mark.unit
+    def test_a_pandas_key_column_that_the_model_does_not_have_is_refused_when_the_io_object_is_built(self, tmp_path):
+        # When / Then
+        with pytest.raises(EngineResourceError, match="The 'key_column' 'key' of the Kafka resource .* is not a column of its model") as error:
+            WriteKafkaIO(Topics.config(tmp_path), key_column="key")
+        assert isinstance(error.value, ValueError)  # the write raised a ValueError up to 12.0.0
+
+    @pytest.mark.unit
+    def test_a_pandas_key_column_is_refused_before_the_cast_and_the_validations(self, tmp_path):
+        # Given
+        io = WriteKeyedKafkaIO(Topics.config(tmp_path), key_column="key", apply_schema_validations=True, log_schema_metrics=True)
+        io.options["key_column"] = "nope"  # an option that changes after the build is checked again at the write
+
+        # When / Then
+        with patch.object(WriteKeyedKafkaIO, "_apply_schema") as cast, patch("dynamicio.mixins.with_kafka.Producer", return_value=MockKafkaProducer()):
+            with pytest.raises(EngineResourceError, match="'nope'"):
+                io.write(pd.DataFrame({"key": ["a"], "id": ["x"], "foo": ["f"], "bar": [1], "baz": ["b"]}))
+        cast.assert_not_called()
+
+    @pytest.mark.unit
     def test_a_key_column_that_the_frame_does_not_have_raises_value_error_before_the_first_message(self, tmp_path):
         # Given
         producer = MockKafkaProducer()
-        io = WriteKafkaIO(Topics.config(tmp_path), key_column="key")
+        io = WriteKeyedKafkaIO(Topics.config(tmp_path), key_column="key")
 
         # When / Then
         with patch("dynamicio.mixins.with_kafka.Producer", return_value=producer):
             with pytest.raises(ValueError, match="The `key_column` 'key' is not a column of the frame"):
-                io.write(pd.DataFrame({"id": ["x"], "foo": ["f"], "bar": [1], "baz": ["b"]}))
+                io._write_to_kafka(pd.DataFrame({"id": ["x"], "foo": ["f"], "bar": [1], "baz": ["b"]}))  # pylint: disable=protected-access
         assert not producer.my_stream
 
     @pytest.mark.unit

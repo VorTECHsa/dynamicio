@@ -2,14 +2,11 @@
 
 import contextlib
 import io as std_io
-from typing import TYPE_CHECKING, Tuple
+from typing import Tuple
 
 from botocore.exceptions import ClientError
 
 from dynamicio.mixins import with_s3
-
-if TYPE_CHECKING:  # pragma: no cover
-    pass
 
 
 class S3Tail(std_io.RawIOBase):

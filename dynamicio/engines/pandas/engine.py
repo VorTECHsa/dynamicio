@@ -6,7 +6,7 @@ import pandas as pd
 
 from dynamicio.engines.engine import Engine
 from dynamicio.engines.registry import Registry
-from dynamicio.errors import ColumnsDataTypeError, SchemaValidationError
+from dynamicio.errors import ColumnsDataTypeError, EngineResourceError, SchemaValidationError
 from dynamicio.schema import metrics, validations
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -31,6 +31,19 @@ class PandasEngine(Engine):
     def lazy_unsupported(self, method: str) -> NoReturn:
         """Refuse a lazy read or write, which only the polars engine has."""
         raise NotImplementedError(f'{method}() needs the polars engine: call dynamicio.configure(engine="polars") before the first read or write')
+
+    def check_resource(self, io: "DynamicDataIO") -> None:
+        """Refuse a Kafka resource whose ``key_column`` is not a column of its model.
+
+        A write keeps only the columns of the model, so such a write could never key its messages. The check runs when the IO object is built,
+        before a write casts, validates and logs the metrics of a frame. A ``key_column`` that is not a string still raises at the write.
+
+        Raises:
+            EngineResourceError: The ``key_column`` of a Kafka resource is not a column of its model. It is a ``ValueError``, as the error of the write was.
+        """
+        key_column = io.options.get("key_column")
+        if self.source_of(io) == "kafka" and isinstance(key_column, str) and key_column not in io.schema.columns:
+            raise EngineResourceError(f"The 'key_column' {key_column!r} of the Kafka resource {io.name!r} is not a column of its model: the columns are {list(io.schema.columns)}")
 
     def check_operation(self, io: "DynamicDataIO", operation: str) -> None:
         """Refuse ``scan`` and ``sink``: pandas has no lazy frame."""

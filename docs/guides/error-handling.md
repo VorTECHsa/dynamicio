@@ -11,7 +11,7 @@ first argument the error was raised with (`None` if there was none).
 | `InvalidDatasetTypeError` | The `dynamicio` CLI gets a dataset file with an extension other than `json`, `parquet`, `h5` or `csv` |
 | `DatasetNameNotFoundError` | A model has no dataset name. Declare it with `class Orders(DataModel, dataset="orders")` |
 | `TableNameNotFoundError` | A model of a `postgres` resource has no table name. Declare it with `table="..."` in the class keywords |
-| `EngineResourceError` | The polars engine cannot read or write a resource, for example an `hdf` file or an option with no polars entry. A Kafka resource without `key_column` also raises it. See [The polars engine](polars-engine.md#options) |
+| `EngineResourceError` | The polars engine cannot read or write a resource, for example an `hdf` file or an option with no polars entry. A Kafka resource without `key_column` also raises it on the polars engine, and a `key_column` that is not a column of the model raises it on either engine. See [The polars engine](polars-engine.md#options) |
 | `NoObjectsFoundError` | An S3 prefix (or a parquet `file_path` ending in `/`) holds no objects, or no file matches a `local_batch` source. It is both a `FileNotFoundError` and a `ValueError` |
 | `ObjectNotFoundError` | The S3 key of a `csv` or `json` `file_path` does not exist. It is both a `FileNotFoundError` and an awswrangler `NoFilesFound` |
 | `S3KeyNotFoundError` | The S3 key of a `parquet` or `hdf` `file_path` does not exist. It is both a `FileNotFoundError` and the botocore `ClientError` that S3 returned |

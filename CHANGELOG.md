@@ -1,5 +1,11 @@
 # Changelog
 
+## v12.0.1
+
+- fix: on the pandas engine, a Kafka resource whose `key_column` is not a column of its model raises `EngineResourceError` when the IO object is built, as on the polars engine. A write keeps only the columns of the model, so such a write could never key its messages: in 12.0.0 it cast, validated and logged the metrics of the frame, then raised `ValueError`. `EngineResourceError` is a `ValueError`
+- fix: on the polars engine, a `columns` option of a parquet `s3_path_prefix` resource that is not a list gives the schema columns, as a `local` or `s3_file` scan and read do. In 12.0.0 a string such as `"id"` gave the columns `["i", "d"]`, and the scan raised `ValueError` because no object had them
+- refactor: `read()`, `scan()` and `footer()` share one `missing_ok` handler, and `dynamicio.transport.s3.tail` loses an empty `TYPE_CHECKING` block
+
 ## v12.0.0
 
 - refactor: one class per module. The parquet footer read, the `index_columns` option of a parquet write and the `index_column` option of a JSON resource are in `dynamicio.formats` (`formats.parquet.footer`, `formats.parquet.footers`, `formats.parquet.index`, `formats.json.index`). The ranged S3 file and the S3 upload are in `dynamicio.transport.s3` (`tail`, `upload`, `kept_open`). The polars migration is in `dynamicio.schema.migrate.to_polars`, one module for each class, and `PolarsMigration.migrate()` replaces the `migrate_to_polars()` function. These modules are new in 12.0.0: only the 12.0.0 release candidates have the old paths.

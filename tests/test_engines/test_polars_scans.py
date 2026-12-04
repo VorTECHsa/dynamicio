@@ -433,6 +433,20 @@ class TestScanObjects:
         assert rows == 1
 
     @pytest.mark.unit
+    @pytest.mark.parametrize("columns", ["a", None])
+    def test_a_columns_option_that_is_not_a_list_gives_the_schema_columns_as_a_file_scan_does(self, tmp_path, columns):
+        # Given
+        paths = self.write(tmp_path, [pa.table({"a": [1], "b": ["x"], "c": [True]}), pa.table({"a": [2], "b": ["y"], "c": [False]})])
+        io = types.SimpleNamespace(name="x", schema=types.SimpleNamespace(column_names=["a", "b"]))
+
+        # When
+        result = PolarsScans.scan_objects(io, "b", paths, "here", {"columns": columns}).collect()
+
+        # Then
+        assert result.to_dicts() == [{"a": 1, "b": "x"}, {"a": 2, "b": "y"}]
+        assert result.equals(pl.concat([PolarsScans.scan_file("parquet", path, io, {"columns": columns}) for path in paths]).collect())
+
+    @pytest.mark.unit
     def test_empty_objects_only_keep_the_type_error(self, tmp_path, caplog):
         # Given
         paths = self.write(tmp_path, [pa.table({"a": pa.array([], pa.string())}), pa.table({"a": pa.array([], pa.int64())})])
