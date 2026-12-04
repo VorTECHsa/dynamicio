@@ -1,0 +1,8 @@
+---
+# CI uploads 2 coverage reports for each commit: the `integration` flag (the floci tests) and the `unittests` flag (the codecov job).
+# The integration report covers only part of the package, so a status set on it alone shows a false drop. Wait for both.
+codecov:
+  notify:
+    after_n_builds: 2
+comment:
+  after_n_builds: 2
