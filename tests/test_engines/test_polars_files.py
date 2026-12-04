@@ -17,7 +17,6 @@ from dynamicio import UnifiedIO
 from dynamicio.config import IOConfig
 from dynamicio.core import SCHEMA_FROM_ARGUMENT
 from dynamicio.engines import EngineSetting
-from dynamicio.engines.polars.parquet import PolarsParquet
 from dynamicio.errors import ColumnsDataTypeError, EngineResourceError, NoObjectsFoundError
 from dynamicio.schema import Field
 
@@ -25,6 +24,7 @@ pl = pytest.importorskip("polars")
 pq = pytest.importorskip("pyarrow.parquet")
 pa_types = pytest.importorskip("pyarrow")
 DataModel = pytest.importorskip("dynamicio.schema.polars").DataModel
+PolarsParquet = pytest.importorskip("dynamicio.engines.polars.parquet").PolarsParquet
 
 
 class Mixed(DataModel, dataset="mixed"):
