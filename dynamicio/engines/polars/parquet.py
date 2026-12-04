@@ -46,12 +46,37 @@ class PolarsParquet:
         dtype = io.schema.columns[column].data_type
         return DtypeMap.holding_nulls(dtype) if has_nulls else dtype
 
-    @staticmethod
-    def to_schema(table: pa.Table, target: pa.Schema) -> pa.Table:
+    # The string and binary types of arrow have 32-bit offsets, so one array of these types holds less than 2 GiB of values
+    MAX_CHUNK_BYTES = 2**31 - 1
+
+    @classmethod
+    def to_schema(cls, table: pa.Table, target: pa.Schema) -> pa.Table:
         """A table with the columns, the types and the metadata of a target schema."""
         # pyarrow has no cast to the null type, so a column of nulls takes the nulls of its length
-        columns = [pa.nulls(table.num_rows) if pa.types.is_null(field.type) else table.column(field.name).cast(field.type) for field in target]
+        columns = [pa.nulls(table.num_rows) if pa.types.is_null(field.type) else cls.cast(table.column(field.name), field.type) for field in target]
         return pa.Table.from_arrays(columns, schema=target)
+
+    @classmethod
+    def cast(cls, column: pa.ChunkedArray, target: pa.DataType) -> pa.ChunkedArray:
+        """A column cast to a target type, one slice of the column at a time.
+
+        polars gives its strings as ``large_string``, and the pandas footer has ``string``. pyarrow refuses the cast of a ``large_string`` array of 2 GiB
+        or more to ``string`` ("input array too large"), for example the 4.6 GiB of the 72 million ids of a vessel events table in one chunk.
+        The cast also refuses a slice of such an array, because the slice keeps the offsets of the array, so each slice of a split chunk is copied first.
+        """
+        pieces = []
+        for chunk in column.chunks:
+            slices = cls.slices(chunk)
+            pieces.extend([chunk.cast(target)] if len(slices) == 1 else [pa.concat_arrays([piece]).cast(target) for piece in slices])
+        return pa.chunked_array(pieces, type=target)
+
+    @classmethod
+    def slices(cls, chunk: pa.Array) -> list[pa.Array]:
+        """The halves of a chunk, again and again until each slice has less than ``MAX_CHUNK_BYTES`` bytes or 1 row."""
+        if chunk.nbytes < cls.MAX_CHUNK_BYTES or len(chunk) < 2:
+            return [chunk]
+        half = len(chunk) // 2
+        return cls.slices(chunk.slice(0, half)) + cls.slices(chunk.slice(half))
 
     @staticmethod
     def category_counts(frame: pl.DataFrame) -> Dict[str, int]:

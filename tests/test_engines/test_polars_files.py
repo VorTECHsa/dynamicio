@@ -17,6 +17,7 @@ from dynamicio import UnifiedIO
 from dynamicio.config import IOConfig
 from dynamicio.core import SCHEMA_FROM_ARGUMENT
 from dynamicio.engines import EngineSetting
+from dynamicio.engines.polars.parquet import PolarsParquet
 from dynamicio.errors import ColumnsDataTypeError, EngineResourceError, NoObjectsFoundError
 from dynamicio.schema import Field
 
@@ -386,6 +387,40 @@ class TestParquetFooter:
         # Then
         assert result.columns == ["a", "b"]
         assert result.row(0) == (1, "x")
+
+
+class TestLargeStringCast:
+    @pytest.mark.unit
+    def test_a_large_string_chunk_is_cast_in_slices_under_the_byte_limit(self, monkeypatch):
+        # Given
+        monkeypatch.setattr(PolarsParquet, "MAX_CHUNK_BYTES", 100)
+        column = pa_types.chunked_array([pa_types.array([f"id-{i:04d}" for i in range(50)], type=pa_types.large_string())])
+
+        # When
+        cast = PolarsParquet.cast(column, pa_types.string())
+
+        # Then
+        assert cast.type == pa_types.string()
+        assert cast.num_chunks > 1
+        assert all(chunk.nbytes < 100 for chunk in cast.chunks)
+        assert cast.to_pylist() == column.to_pylist()
+
+    @pytest.mark.unit
+    def test_a_parquet_write_over_the_byte_limit_keeps_the_values_and_the_pandas_footer(self, tmp_path, monkeypatch):
+        # Given
+        config = Files.config(tmp_path, "parquet")
+        frame = Files.frame()
+        Files.polars(config, Mixed).write(frame)
+        expected_schema = pq.ParquetFile(str(tmp_path / "data.parquet")).schema_arrow
+        monkeypatch.setattr(PolarsParquet, "MAX_CHUNK_BYTES", 8)
+
+        # When
+        Files.polars(config, Mixed).write(frame)
+
+        # Then
+        written = pq.ParquetFile(str(tmp_path / "data.parquet"))
+        assert written.schema_arrow.equals(expected_schema, check_metadata=True)
+        assert pl.from_arrow(written.read()).select(frame.columns).equals(frame)
 
 
 class TestCsvRead:
