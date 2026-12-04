@@ -447,6 +447,18 @@ class TestScanObjects:
         assert result.equals(pl.concat([PolarsScans.scan_file("parquet", path, io, {"columns": columns}) for path in paths]).collect())
 
     @pytest.mark.unit
+    def test_an_empty_columns_list_gives_the_model_columns(self, tmp_path):
+        # Given
+        paths = self.write(tmp_path, [pa.table({"a": [1], "b": ["x"], "c": [True]})])
+        io = types.SimpleNamespace(name="x", schema=types.SimpleNamespace(column_names=["a", "b"]))
+
+        # When
+        result = PolarsScans.scan_objects(io, "b", paths, "here", {"columns": []}).collect()
+
+        # Then
+        assert result.to_dicts() == [{"a": 1, "b": "x"}]
+
+    @pytest.mark.unit
     def test_empty_objects_only_keep_the_type_error(self, tmp_path, caplog):
         # Given
         paths = self.write(tmp_path, [pa.table({"a": pa.array([], pa.string())}), pa.table({"a": pa.array([], pa.int64())})])

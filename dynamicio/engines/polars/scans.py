@@ -115,7 +115,8 @@ class PolarsScans:
         """
         footers, rows = (list(values) for values in zip(*PolarsS3.footers(urls)))
         columns = options.get("columns")
-        requested = columns if isinstance(columns, list) else list(io.schema.column_names)  # as `scan_file` and `PolarsFiles.read_parquet` take it
+        # a list, as `scan_file` and `PolarsFiles.read_parquet` take it. An empty list gives the model columns, as in 12.0.0
+        requested = columns if isinstance(columns, list) and columns else list(io.schema.column_names)
         absent = collections.Counter(column for footer in footers for column in requested if column not in footer)
         if absent:
             with_s3.logger.warning(f"[s3] Some objects under {source} lack columns that are filled with nulls: {dict(sorted(absent.items()))} (objects lacking each column)")
