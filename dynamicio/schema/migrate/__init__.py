@@ -12,6 +12,7 @@ from typing import Any, Collection, Dict, List, Mapping, Sequence, Set, Tuple
 import pandas as pd
 import yaml
 
+# Application Imports
 from dynamicio.config.pydantic.table_schema import DataframeSchema, SchemaColumn
 from dynamicio.schema.metadata import Metric
 from dynamicio.schema.models import to_dataframe_schema
@@ -186,9 +187,10 @@ class ModelRenderer:
     def _class_source(cls, schema: DataframeSchema, class_name: str = "", table: bool = False, docstring: str = MIGRATED) -> str:
         keywords = f"dataset={schema.name!r}" + (f", table={schema.name!r}" if table else "")  # the old schema name was the table name of the Postgres resources that used it
         lines = [f"class {class_name or cls.class_name(schema.name)}(DataModel, {keywords}):", f'    """{docstring.format(name=schema.name)}"""', ""]
-        reserved = cls.MODULE_NAMES | cls.placeholder_names(schema)
+        reserved = set(cls.MODULE_NAMES | cls.placeholder_names(schema))
         for name, column in schema.columns.items():
             attribute = cls.attribute_name(name, schema.columns, reserved)
+            reserved.add(attribute)  # 2 names, for example `a-b` and `a b`, can map to the same attribute
             field = cls.render_field(column)
             if attribute != name:
                 field = field[:-1] + f", alias={name!r})"

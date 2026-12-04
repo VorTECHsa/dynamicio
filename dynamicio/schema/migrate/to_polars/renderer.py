@@ -3,6 +3,7 @@
 import ast
 from typing import Any, Mapping, Optional, Sequence
 
+# Application Imports
 from dynamicio.config.pydantic.table_schema import DataframeSchema
 from dynamicio.schema.migrate import ModelRenderer, SchemaComparison
 from dynamicio.schema.polars_dtypes import DtypeMap
@@ -62,8 +63,10 @@ class PolarsModelRenderer(ModelRenderer):
             raise ValueError(f"the model name {class_name} shadows a name that the generated module imports: rename the model")
         keywords = f"dataset={schema.name!r}" + (f", table={schema.table_name!r}" if schema.table_name else "")
         lines = [f"class {class_name}(DataModel, {keywords}):", f'    """{docstring}"""', ""]
+        reserved = set(cls.MODULE_NAMES)
         for name, column in schema.columns.items():
-            attribute = cls.attribute_name(name, schema.columns, cls.MODULE_NAMES)
+            attribute = cls.attribute_name(name, schema.columns, reserved)
+            reserved.add(attribute)  # 2 names, for example `a-b` and `a b`, can map to the same attribute
             arguments = []
             pandas_dtype = cls.pandas_dtype_argument(column.data_type)
             if pandas_dtype is not None:

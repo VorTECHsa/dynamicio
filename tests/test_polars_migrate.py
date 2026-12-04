@@ -294,6 +294,30 @@ class TestModels:
         assert "column_a_b: pl.Int64 = Field(nullable=True, alias='a-b')" in source
         assert list(Generated.load(repo / "out.py").Names.to_schema().columns) == ["pl", "class", "a-b"]
 
+    @pytest.mark.unit
+    def test_2_column_names_with_the_same_attribute_get_2_attributes(self, repo):
+        # Given
+        package = Package.write(
+            repo,
+            {"dashes": """
+                    from pandera.typing import Series
+                    from dynamicio.schema import DataModel, Field
+
+                    class Dashes(DataModel, dataset="dashes"):
+                        dashed: Series[int] = Field(nullable=True, alias="a-b")
+                        spaced: Series[int] = Field(nullable=True, alias="a b")
+                    """},
+        )
+
+        # When
+        PolarsMigration.migrate(str(package), str(repo / "out.py"))
+
+        # Then
+        source = (repo / "out.py").read_text()
+        assert "    column_a_b: pl.Int64 = Field(nullable=True, alias='a-b')" in source
+        assert "    column_column_a_b: pl.Int64 = Field(nullable=True, alias='a b')" in source
+        assert list(Generated.load(repo / "out.py").Dashes.to_schema().columns) == ["a-b", "a b"]
+
 
 class TestModules:
     @pytest.mark.unit
@@ -440,6 +464,7 @@ class TestEngineContract:
     @pytest.mark.integration
     def test_a_pandas_write_reads_back_with_the_generated_polars_model(self, repo):
         # Given a pandas model, its polars model, and a parquet file that the pandas engine writes
+        # Application Imports
         from tests.test_engines.test_polars_files import Files, FilesIO  # pylint: disable=import-outside-toplevel
 
         package = Package.write(
