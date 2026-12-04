@@ -8,7 +8,7 @@ import inspect
 import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, List, Mapping, MutableMapping, Optional, Tuple, Type
+from typing import Any, Callable, List, Mapping, MutableMapping, Optional, Tuple, Type
 
 import pandas as pd
 from pandera.api.dataframe.model import DataFrameModel  # the base of the pandas and the polars models
@@ -62,6 +62,7 @@ class DynamicDataIO:  # pylint: disable=too-many-instance-attributes
 
     schema: DataframeSchema
     sources_config: IOEnvironment
+    MISSING = object()  # what `_unless_missing` gives for a source that does not exist
 
     def __init__(
         self,
@@ -169,14 +170,9 @@ class DynamicDataIO:  # pylint: disable=too-many-instance-attributes
             A pandas dataframe or an iterable. None if the source does not exist and `missing_ok` is True.
         """
         engine = EngineSetting.use(self._model, resource=self)  # checks the model again: `configure()` may have changed the engine since `__init__`
-        try:
-            df = engine.read(self)
-        except FileNotFoundError as err:
-            if not self.missing_ok:
-                raise
-            logger.warning(f"Source {self.name!r} does not exist and missing_ok is set: returning None. ({err})")
+        df = self._unless_missing(lambda: engine.read(self))
+        if df is self.MISSING:
             return None
-
         df = self._apply_schema(df)
         if self.apply_schema_validations:
             self.validate_from_schema(df)
@@ -231,12 +227,8 @@ class DynamicDataIO:  # pylint: disable=too-many-instance-attributes
             [3]
         """
         engine = EngineSetting.use(self._model, resource=self, operation="scan")
-        try:
-            frame = engine.scan(self)
-        except FileNotFoundError as err:
-            if not self.missing_ok:
-                raise
-            logger.warning(f"Source {self.name!r} does not exist and missing_ok is set: returning None. ({err})")
+        frame = self._unless_missing(lambda: engine.scan(self))
+        if frame is self.MISSING:
             return None
         if self.apply_schema_validations or self.log_schema_metrics:
             logger.warning(f"scan() of {self.name!r} does not validate or log metrics: a lazy frame has no rows before it is collected. Use read(), or validate the collected frame.")
@@ -294,13 +286,24 @@ class DynamicDataIO:  # pylint: disable=too-many-instance-attributes
             >>> b"pandas" in footer.metadata
             True
         """
+        footer = self._unless_missing(lambda: ParquetFooters.read(self))
+        return None if footer is self.MISSING else footer
+
+    def _unless_missing(self, operation: Callable[[], Any]) -> Any:
+        """The result of ``operation``, or ``MISSING`` with a warning if the source does not exist and ``missing_ok`` is True.
+
+        ``MISSING`` is not None, so a read that gives None still reaches the cast, as before.
+
+        Raises:
+            FileNotFoundError: The source does not exist, and ``missing_ok`` is False.
+        """
         try:
-            return ParquetFooters.read(self)
+            return operation()
         except FileNotFoundError as err:
             if not self.missing_ok:
                 raise
             logger.warning(f"Source {self.name!r} does not exist and missing_ok is set: returning None. ({err})")
-            return None
+            return self.MISSING
 
     def validate_from_schema(self, df: pd.DataFrame) -> "DynamicDataIO":
         """Validates a dataframe based on the validations present in its schema definition.

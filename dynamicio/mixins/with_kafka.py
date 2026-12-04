@@ -26,6 +26,7 @@ class WithKafka:
     - Standard: keyword arguments passed to the producer constructor (see `KafkaProducer.DEFAULT_CONFIG.keys()`).
     - `key_column: str`: the column that gives the message keys. The column is not in the message values, so the bytes are those of a frame with
       `set_index(key_column)`. Without it, the index of the dataframe gives the keys. The polars engine requires it, because a polars frame has no index.
+      It must be a column of the model: otherwise the IO object raises `EngineResourceError` when it is built.
     - `key_generator: Callable[[Any, Mapping], T]`: defines the keying policy to be used for sending keyed-messages to Kafka. It is a `Callable` that takes a
       `tuple(idx, row)` and returns a string that will serve as the message's key, invoked prior to serialising the key. It defaults to the dataframe's index
       (which may not be composed of unique values or string type keys). It goes hand in hand with the default `key-serialiser`, which assumes that the keys
