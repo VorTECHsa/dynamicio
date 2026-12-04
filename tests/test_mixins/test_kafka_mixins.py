@@ -1,11 +1,12 @@
 # pylint: disable=no-member, missing-module-docstring, missing-class-docstring, missing-function-docstring, too-many-public-methods, too-few-public-methods, protected-access, C0103, C0302, R0801, broad-exception-raised
 import itertools
 import os
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
 import simplejson
+from confluent_kafka import KafkaError
 
 # Application Imports
 from dynamicio.config import IOConfig
@@ -442,13 +443,16 @@ class TestKafkaDelivery:
             return next(self.undelivered)
 
     @staticmethod
-    def write(producer, df, **options):
-        config = IOConfig(
+    def config():
+        return IOConfig(
             path_to_source_yaml=(os.path.join(constants.TEST_RESOURCES, "definitions/processed.yaml")),
             env_identifier="CLOUD",
             dynamic_vars=constants,
         ).get(source_key="WRITE_TO_KAFKA_JSON")
-        io_obj = WriteKafkaIO(config, **options)
+
+    @classmethod
+    def write(cls, producer, df, **options):
+        io_obj = WriteKafkaIO(cls.config(), **options)
         with patch("dynamicio.mixins.with_kafka.Producer", return_value=producer) as producer_class:
             io_obj.write(df)
         return io_obj, producer_class
@@ -474,7 +478,7 @@ class TestKafkaDelivery:
         with pytest.raises(BufferError, match="queue.buffering.max"):
             self.write(producer, test_df)
 
-        assert not producer.polls
+        assert producer.polls == [0]  # no wait for room: the only poll serves the delivery reports of the purge
 
     @pytest.mark.unit
     def test_each_send_serves_the_delivery_callbacks(self, test_df):
@@ -507,6 +511,58 @@ class TestKafkaDelivery:
         with patch("dynamicio.mixins.with_kafka.time.monotonic", side_effect=itertools.count(0, 10)), pytest.raises(TimeoutError, match="2 messages"):
             self.write(producer, test_df, flush_timeout=30)
         assert producer.flushes == [(1,)] * 3
+
+    @pytest.mark.unit
+    def test_a_chunk_that_fails_purges_the_messages_of_the_chunks_before_it(self, test_df):
+        # Given 2 chunks, and a second chunk that fails to convert after the 3 messages of the first are queued
+        producer = self.Producer(queued=3)
+
+        def chunks():
+            yield test_df
+            raise ValueError("the second chunk does not convert")
+
+        io_obj = WriteKafkaIO(self.config())
+
+        # When
+        with patch("dynamicio.mixins.with_kafka.Producer", return_value=producer), pytest.raises(ValueError, match="second chunk"):
+            io_obj._write_to_kafka(chunks())  # pylint: disable=protected-access
+
+        # Then: the queue is purged and its delivery reports served, so a retry does not send the 3 messages twice. The producer does not flush them.
+        assert len(producer.my_stream) == 3
+        assert producer.purges == 1
+        assert producer.polls[-1] == 0
+        assert not producer.flushes
+
+    @pytest.mark.unit
+    def test_a_write_that_succeeds_purges_nothing(self, test_df):
+        # Given
+        producer = self.Producer()
+
+        # When
+        self.write(producer, test_df)
+
+        # Then
+        assert producer.purges == 0
+
+    @pytest.mark.unit
+    def test_a_flush_timeout_purges_the_undelivered_messages(self, test_df):
+        # Given 2 queued messages that the flush does not deliver, and a clock that moves 10 s on each reading
+        producer = self.Producer(queued=2, undelivered=2)
+
+        # When / Then
+        with patch("dynamicio.mixins.with_kafka.time.monotonic", side_effect=itertools.count(0, 10)), pytest.raises(TimeoutError):
+            self.write(producer, test_df, flush_timeout=30)
+        assert producer.purges == 1
+
+    @pytest.mark.unit
+    @pytest.mark.parametrize("code", [KafkaError._PURGE_QUEUE, KafkaError._PURGE_INFLIGHT])  # pylint: disable=protected-access
+    def test_the_delivery_report_of_a_purged_message_raises_nothing(self, code):
+        WithKafka._on_delivery(KafkaError(code), MagicMock())  # pylint: disable=protected-access
+
+    @pytest.mark.unit
+    def test_the_delivery_report_of_another_error_raises(self):
+        with pytest.raises(Exception, match="Message delivery failed"):
+            WithKafka._on_delivery(KafkaError(KafkaError._MSG_TIMED_OUT), MagicMock())  # pylint: disable=protected-access
 
     @pytest.mark.unit
     def test_a_slow_flush_that_keeps_delivering_does_not_raise_a_timeout_error(self, test_df):
@@ -549,7 +605,7 @@ class TestKafkaDelivery:
         # When / Then
         with patch("dynamicio.mixins.with_kafka.time.monotonic", side_effect=itertools.count(0, 10)), pytest.raises(TimeoutError, match="no room for 30s"):
             self.write(producer, test_df, flush_timeout=30)
-        assert producer.polls == [1, 1]
+        assert producer.polls == [1, 1, 0]  # 2 waits for room, then the poll of the purge
 
     @pytest.mark.unit
     def test_a_full_queue_that_keeps_delivering_does_not_raise_a_timeout_error(self, test_df):

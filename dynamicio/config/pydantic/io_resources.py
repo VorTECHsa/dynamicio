@@ -3,7 +3,10 @@
 # pylint: disable=no-member, no-self-argument, unused-argument, broad-exception-raised
 
 import enum
+import os
 import posixpath
+import sys
+import warnings
 from typing import Mapping, Optional, Union
 
 import pydantic
@@ -17,7 +20,7 @@ class DataBackendType(str, enum.Enum):
     # pylint: disable=invalid-name
     local = "local"
     local_batch = "local_batch"
-    s3 = "s3"  # is there a difference between 's3' and 's3_file' ?
+    s3 = "s3"  # deprecated alias of `s3_file`: `IOEnvironment` reads it as `s3_file`
     s3_file = "s3_file"
     s3_path_prefix = "s3_path_prefix"
     postgres = "postgres"
@@ -65,7 +68,6 @@ class IOBinding(BaseModel):
         config_cls_overrides = {
             DataBackendType.local: LocalDataEnvironment,
             DataBackendType.local_batch: LocalBatchDataEnvironment,
-            DataBackendType.s3: S3DataEnvironment,
             DataBackendType.s3_file: S3DataEnvironment,
             DataBackendType.s3_path_prefix: S3PathPrefixEnvironment,
             DataBackendType.kafka: KafkaDataEnvironment,
@@ -77,7 +79,7 @@ class IOBinding(BaseModel):
             base_obj: IOEnvironment = IOEnvironment(**env_data)
             override_cls = config_cls_overrides.get(base_obj.data_backend_type)
             if override_cls:
-                use_obj = override_cls(**env_data)
+                use_obj = override_cls(**{**env_data, "type": base_obj.data_backend_type.value})  # the type after the alias, so the alias warns once
             else:
                 use_obj = base_obj
             out_dict[env_name] = use_obj
@@ -110,6 +112,31 @@ class IOEnvironment(BaseModel):
     options: Mapping = pydantic.Field(default_factory=dict)
     data_backend_type: DataBackendType = pydantic.Field(alias="type", const=None)
     expected: Optional[ExpectedSubSection] = None  # optional, ignored when reading or writing: used by `dynamicio.testharness`
+
+    @pydantic.validator("data_backend_type", pre=True)
+    def _read_s3_as_s3_file(cls, value):
+        """Read the type ``s3`` as ``s3_file``, with a ``FutureWarning``.
+
+        No mixin has a reader or a writer for ``s3``, so a resource of that type raised ``MissingMixinError``. dynamicio 13 removes the alias.
+        """
+        if value in ("s3", DataBackendType.s3):
+            warnings.warn('The resource type "s3" is deprecated: use "s3_file". dynamicio 13 removes "s3".', FutureWarning, stacklevel=IOEnvironment._caller_stacklevel())
+            return DataBackendType.s3_file
+        return value
+
+    @staticmethod
+    def _caller_stacklevel() -> int:
+        """The ``stacklevel`` of a warning of a validator that points to the first frame outside pydantic and dynamicio: the code that loads the config.
+
+        The validator runs at a stack depth that depends on pydantic, so a fixed ``stacklevel`` points into pydantic, where a ``filterwarnings`` rule
+        on the module of the caller does not match. ``skip_file_prefixes`` does this from Python 3.12, and dynamicio supports 3.11.
+        """
+        prefixes = tuple(os.path.dirname(module.__file__) + os.sep for module in (pydantic, sys.modules["dynamicio"]))
+        # Level 1 of `warnings.warn` is the validator, the caller of this method
+        frame, level = sys._getframe(1), 1  # pylint: disable=protected-access
+        while frame is not None and frame.f_code.co_filename.startswith(prefixes):
+            frame, level = frame.f_back, level + 1
+        return level
 
     if pydantic.VERSION.startswith("1."):
         # Pydantic 2 always treats underscore attributes as private and warns about this removed key.

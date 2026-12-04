@@ -1231,6 +1231,47 @@ class TestWriteColumnSelection:
         assert df["id"].dtype == "float64"
 
 
+class TestWriteCastsBeforeValidations:
+    """On the pandas engine, `write()` casts the frame before its validations, so a validator compares the values in the dtypes of the schema."""
+
+    class Bounded(DataModel, dataset="bounded"):
+        id: Series[int] = Field(nullable=False, ge=10)
+
+    @staticmethod
+    def write_and_capture(df: pd.DataFrame) -> pd.DataFrame:
+        source_config = IOConfig(
+            path_to_source_yaml=(os.path.join(constants.TEST_RESOURCES, "definitions/external.yaml")),
+            env_identifier="LOCAL",
+            dynamic_vars=constants,
+        ).get(source_key="WRITE_TO_S3_PARQUET")
+        io_instance = UnifiedIO(source_config=source_config, schema=TestWriteCastsBeforeValidations.Bounded, apply_schema_validations=True)
+        with patch.object(UnifiedIO, "_write_to_local") as write_to_local:
+            io_instance.write(df)
+        return write_to_local.call_args.args[0]
+
+    @pytest.mark.unit
+    def test_a_bound_validator_compares_the_cast_integers_of_string_values(self):
+        # Given: strings, which do not compare with the integer bound before the cast
+        df = pd.DataFrame({"id": ["10", "20"]})
+
+        # When
+        written = self.write_and_capture(df)
+
+        # Then
+        assert written["id"].tolist() == [10, 20]
+        assert written["id"].dtype == "int64"
+
+    @pytest.mark.unit
+    def test_a_bound_validator_refuses_a_cast_value_below_the_bound(self):
+        # Given
+        df = pd.DataFrame({"id": ["9", "20"]})
+
+        # When / Then
+        with pytest.raises(SchemaValidationError) as error:
+            self.write_and_capture(df)
+        assert set(error.value.message) == {"is_greater_than_or_equal"}
+
+
 class TestChecksWithoutAssert:
     """The checks on an IO class raise typed errors, which `python -O` keeps, and stay `AssertionError`s for the callers that catch that."""
 

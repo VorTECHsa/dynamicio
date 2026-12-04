@@ -7,6 +7,7 @@ import pytest
 import yaml
 from pandera.typing import Series
 
+# Application Imports
 from dynamicio import cli
 from dynamicio.config.pydantic.table_schema import DataframeSchema
 from dynamicio.schema.migrate import ModelRenderer, compile_module, migrate, render_model, render_module, schemas_equivalent
@@ -365,6 +366,18 @@ def test_a_column_named_like_a_name_of_the_module_is_aliased(column):
 
     assert f"column_{column}: Series[float] = Field(nullable=True, metrics=[Metric.MIN], alias={column!r})" in source
     assert schemas_equivalent(to_dataframe_schema(compile_module(source)["Clash"]), original)
+
+
+@pytest.mark.unit
+def test_2_column_names_with_the_same_attribute_get_2_attributes():
+    spec = {"name": "dashes", "columns": {name: {"type": "float64", "validations": {}, "metrics": []} for name in ["a-b", "a b", "column_a_b"]}}
+    original = DataframeSchema(**spec)
+    source = render_module({"Dashes": original})
+
+    assert "    column_column_a_b: Series[float] = Field(nullable=True, alias='a-b')" in source
+    assert "    column_column_column_a_b: Series[float] = Field(nullable=True, alias='a b')" in source
+    assert "    column_a_b: Series[float] = Field(nullable=True)" in source
+    assert schemas_equivalent(to_dataframe_schema(compile_module(source)["Dashes"]), original)
 
 
 @pytest.mark.unit
